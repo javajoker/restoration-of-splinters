@@ -198,6 +198,22 @@ export function loadGameConfig(storage?: Pick<Storage, 'getItem'>): GameConfig {
   }
 }
 
+type ConfigListener = (config: GameConfig) => void;
+const listeners = new Set<ConfigListener>();
+
+export function subscribeGameConfig(listener: ConfigListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function notifyConfigListeners(config: GameConfig): void {
+  for (const fn of listeners) {
+    fn(config);
+  }
+}
+
 export function saveGameConfig(
   config: Partial<GameConfig>,
   storage?: Pick<Storage, 'getItem' | 'setItem'>
@@ -212,6 +228,7 @@ export function saveGameConfig(
       // Ignore storage quota errors in restricted environments
     }
   }
+  notifyConfigListeners(merged);
   return merged;
 }
 
@@ -224,5 +241,7 @@ export function resetGameConfig(storage?: Pick<Storage, 'removeItem'>): GameConf
       // Ignore storage errors
     }
   }
-  return { ...DEFAULT_GAME_CONFIG };
+  const fresh = { ...DEFAULT_GAME_CONFIG };
+  notifyConfigListeners(fresh);
+  return fresh;
 }

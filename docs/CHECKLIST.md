@@ -10,8 +10,8 @@
 | 里程碑 | 模块名称 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | **M0** | 项目文档与管理基线 | ✅ 已完成 | PRD / DESIGN / TECH_SPEC / CHECKLIST / README |
-| **M1** | 工程脚手架、配置中心与持久化基建 | ⬜ 待开始 | Vite + TS + PixiJS v8 + 配置中心 + IndexedDB |
-| **M2** | 核心几何破碎与修正吸附算法 | ⬜ 待开始 | Voronoi + 异形裁剪 + 修正共享边重合度 + 单测 |
+| **M1** | 工程脚手架、配置中心与持久化基建 | ✅ 已完成 | Vite + TS + PixiJS v8 + 配置中心 + IndexedDB |
+| **M2** | 核心几何破碎与修正吸附算法 | 🔄 进行中 | Voronoi + 异形裁剪 + 修正共享边重合度 + 单测 |
 | **M3** | PixiJS 渲染管线、2.5D 瓷片与物理演出 | ⬜ 待开始 | 共享纹理 Mesh + 俯视下坠 + 15 关程序化艺术品 |
 | **M4** | 单手交互控制、辅助功能与对局闭环 | ⬜ 待开始 | 拖拽/可选旋转 + 穿透吸附 + 重整/提示 CD + 存档评星 |
 | **M5** | ASMR 程序化音效与触感引擎 | ⬜ 待开始 | Web Audio 合成 + 外部音频覆盖 + 震动降级 |
@@ -33,10 +33,10 @@
 
 ## M1：工程脚手架、配置中心与持久化基建
 
-- [ ] **M1-01** 初始化 `Vite + TypeScript + PixiJS v8 + Vitest` 工程配置（`package.json`、`tsconfig.json`、`vite.config.ts`、`index.html`、`.gitignore`），配置移动端 `viewport` 防缩放与安全区 CSS 基线
-- [ ] **M1-02** 实现核心可配置参数中心 `src/config/gameConfig.ts`：包含全量可调参数（默认 `allow_rotation: false`、`hint_cooldown_ms`、`tidy_cooldown_ms` 等）、边界钳制校验、订阅监听与一键重置
-- [ ] **M1-03** 实现平台适配层 `src/platform/types.ts` 与 `src/platform/webH5Adapter.ts`（Android 震动 + iOS 优雅降级、文件下载/Web Share 分享、预留激励视频接口）
-- [ ] **M1-04** 实现 `IndexedDB` 本地存储层 `src/storage/db.ts`（`settings` / `saves` / `gallery` / `ugc_works` 四表及无痕模式内存降级），并编写单元测试验证读写与容错
+- [x] **M1-01** 初始化 `Vite + TypeScript + PixiJS v8 + Vitest` 工程配置（`package.json`、`tsconfig.json`、`vite.config.ts`、`index.html`、`.gitignore`），配置移动端 `viewport` 防缩放与安全区 CSS 基线
+- [x] **M1-02** 实现核心可配置参数中心 `src/config/gameConfig.ts`：包含全量可调参数（默认 `allow_rotation: false`、`hint_cooldown_seconds`、`tidy_cooldown_seconds` 等）、边界钳制校验、订阅监听与一键重置
+- [x] **M1-03** 实现平台适配层 `src/platform/adapter.ts` 与 `src/platform/webAdapter.ts`（Android 震动 + iOS 优雅降级、文件下载/Web Share 分享、预留激励视频接口）
+- [x] **M1-04** 实现 `IndexedDB` 本地存储层 `src/storage/db.ts`（`progress` / `gallery` / `ugc_works` 三表 + `localStorage` 配置及无痕模式内存降级），并编写单元测试验证读写与容错
 
 > **里程碑验收**：`npm run typecheck`、`npm run test`、`npm run build` 全部通过后提交 M1 Commit。
 

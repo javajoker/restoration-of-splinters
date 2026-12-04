@@ -109,9 +109,16 @@ const DB_VERSION = 1;
 export class SplintersStorage {
   private dbPromise: Promise<IDBPDatabase<SplintersDBSchema>> | null = null;
   private readonly dbName: string;
+  private readonly memProgress = new Map<string, SaveProgressRecord>();
+  private readonly memGallery = new Map<string, GalleryItemRecord>();
+  private readonly memUgc = new Map<string, UgcWorkRecord>();
 
   constructor(dbName = DB_NAME) {
     this.dbName = dbName;
+  }
+
+  private get useMemoryFallback(): boolean {
+    return typeof indexedDB === 'undefined';
   }
 
   private getDb(): Promise<IDBPDatabase<SplintersDBSchema>> {
@@ -162,35 +169,46 @@ export class SplintersStorage {
   // --- Progress Store ---
 
   async saveProgress(record: SaveProgressRecord): Promise<StorageResult> {
+    if (this.useMemoryFallback) {
+      this.memProgress.set(record.levelId, record);
+      return { ok: true };
+    }
     try {
       const db = await this.getDb();
       await db.put('progress', record);
       return { ok: true };
     } catch (err) {
+      this.memProgress.set(record.levelId, record);
       return this.handleError(err);
     }
   }
 
   async getProgress(levelId: string): Promise<SaveProgressRecord | undefined> {
+    if (this.useMemoryFallback) return this.memProgress.get(levelId);
     try {
       const db = await this.getDb();
-      return await db.get('progress', levelId);
+      return (await db.get('progress', levelId)) ?? this.memProgress.get(levelId);
     } catch {
-      return undefined;
+      return this.memProgress.get(levelId);
     }
   }
 
   async getLatestProgress(): Promise<SaveProgressRecord | undefined> {
+    if (this.useMemoryFallback) {
+      return [...this.memProgress.values()].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    }
     try {
       const db = await this.getDb();
       const all = await db.getAllFromIndex('progress', 'by-updated');
       return all.length > 0 ? all[all.length - 1] : undefined;
     } catch {
-      return undefined;
+      return [...this.memProgress.values()].sort((a, b) => b.updatedAt - a.updatedAt)[0];
     }
   }
 
   async deleteProgress(levelId: string): Promise<void> {
+    this.memProgress.delete(levelId);
+    if (this.useMemoryFallback) return;
     try {
       const db = await this.getDb();
       await db.delete('progress', levelId);
@@ -212,11 +230,9 @@ export class SplintersStorage {
       displayHeight: number;
     }
   ): Promise<StorageResult<GalleryItemRecord>> {
-    try {
-      const db = await this.getDb();
-      const existing = await db.get('gallery', levelId);
+    const buildNext = (existing?: GalleryItemRecord): GalleryItemRecord => {
       const now = Date.now();
-      const next: GalleryItemRecord = existing
+      return existing
         ? {
             levelId,
             bestStars: Math.max(existing.bestStars, payload.stars) as 1 | 2 | 3,
@@ -241,6 +257,17 @@ export class SplintersStorage {
             unlockedAt: now,
             updatedAt: now,
           };
+    };
+
+    if (this.useMemoryFallback) {
+      const next = buildNext(this.memGallery.get(levelId));
+      this.memGallery.set(levelId, next);
+      return { ok: true, data: next };
+    }
+    try {
+      const db = await this.getDb();
+      const existing = await db.get('gallery', levelId);
+      const next = buildNext(existing);
       await db.put('gallery', next);
       return { ok: true, data: next };
     } catch (err) {
@@ -249,26 +276,32 @@ export class SplintersStorage {
   }
 
   async getGalleryItem(levelId: string): Promise<GalleryItemRecord | undefined> {
+    if (this.useMemoryFallback) return this.memGallery.get(levelId);
     try {
       const db = await this.getDb();
       return await db.get('gallery', levelId);
     } catch {
-      return undefined;
+      return this.memGallery.get(levelId);
     }
   }
 
   async getAllGalleryItems(): Promise<GalleryItemRecord[]> {
+    if (this.useMemoryFallback) return [...this.memGallery.values()];
     try {
       const db = await this.getDb();
       return await db.getAll('gallery');
     } catch {
-      return [];
+      return [...this.memGallery.values()];
     }
   }
 
   // --- UGC Store ---
 
   async saveUgcWork(record: UgcWorkRecord): Promise<StorageResult<UgcWorkRecord>> {
+    if (this.useMemoryFallback) {
+      this.memUgc.set(record.ugcId, record);
+      return { ok: true, data: record };
+    }
     try {
       const db = await this.getDb();
       await db.put('ugc_works', record);
@@ -279,25 +312,32 @@ export class SplintersStorage {
   }
 
   async getUgcWork(ugcId: string): Promise<UgcWorkRecord | undefined> {
+    if (this.useMemoryFallback) return this.memUgc.get(ugcId);
     try {
       const db = await this.getDb();
       return await db.get('ugc_works', ugcId);
     } catch {
-      return undefined;
+      return this.memUgc.get(ugcId);
     }
   }
 
   async getAllUgcWorks(): Promise<UgcWorkRecord[]> {
+    if (this.useMemoryFallback) {
+      return [...this.memUgc.values()].sort((a, b) => b.createdAt - a.createdAt);
+    }
     try {
       const db = await this.getDb();
       const all = await db.getAllFromIndex('ugc_works', 'by-created');
       return all.reverse();
     } catch {
-      return [];
+      return [...this.memUgc.values()].sort((a, b) => b.createdAt - a.createdAt);
     }
   }
 
   async deleteUgcWork(ugcId: string): Promise<void> {
+    this.memUgc.delete(ugcId);
+    this.memProgress.delete(ugcId);
+    if (this.useMemoryFallback) return;
     try {
       const db = await this.getDb();
       await db.delete('ugc_works', ugcId);
