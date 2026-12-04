@@ -12,8 +12,8 @@
 | **M0** | 项目文档与管理基线 | ✅ 已完成 | PRD / DESIGN / TECH_SPEC / CHECKLIST / README |
 | **M1** | 工程脚手架、配置中心与持久化基建 | ✅ 已完成 | Vite + TS + PixiJS v8 + 配置中心 + IndexedDB |
 | **M2** | 核心几何破碎与修正吸附算法 | ✅ 已完成 | Voronoi + 异形裁剪 + 修正共享边重合度 + 单测 |
-| **M3** | PixiJS 渲染管线、2.5D 瓷片与物理演出 | 🔄 进行中 | 共享纹理 Mesh + 俯视下坠 + 15 关程序化艺术品 |
-| **M4** | 单手交互控制、辅助功能与对局闭环 | ⬜ 待开始 | 拖拽/可选旋转 + 穿透吸附 + 重整/提示 CD + 存档评星 |
+| **M3** | PixiJS 渲染管线、2.5D 瓷片与物理演出 | ✅ 已完成 | 共享纹理 Mesh + 俯视下坠 + 15 关程序化艺术品 |
+| **M4** | 单手交互控制、辅助功能与对局闭环 | 🔄 进行中 | 拖拽/可选旋转 + 穿透吸附 + 重整/提示 CD + 存档评星 |
 | **M5** | ASMR 程序化音效与触感引擎 | ⬜ 待开始 | Web Audio 合成 + 外部音频覆盖 + 震动降级 |
 | **M6** | 完整 UI 视图、珍宝阁与 UGC 私家印记 | ⬜ 待开始 | 三段 HUD + 300% 双态检视 + UGC + 长图海报 |
 | **M7** | 外部图像导入与打包发布 CLI 工具 | ⬜ 待开始 | `assets:import` + Alpha 轮廓追踪 + `release` 流水线 |
@@ -57,11 +57,11 @@
 
 ## M3：PixiJS v8 渲染管线、2.5D 瓷片与物理演出
 
-- [ ] **M3-01** 实现 PixiJS v8 分层舞台与 9:16 响应式中央操作台视口管理 `src/core/rendering/stageRenderer.ts`（支持窗口尺寸变化与高 DPR 清晰度控制）
-- [ ] **M3-02** 实现共享纹理 Polygon Mesh 构建器 `src/core/rendering/fragmentMeshBuilder.ts`：使用 `earcut` 三角化与 UV 映射，支持 2.5D 瓷器胎土断面厚度层与边缘微高光，控制画布 Draw Call ≤ 10
-- [ ] **M3-03** 实现俯视伪 3D 下坠动画 `src/core/physics/dropAnimation.ts`（1.6s 亮相 → 重力下坠缩放与投影收紧 → 触地屏震）与台面散射滑移物理 `src/core/physics/scatterPhysics.ts`（3 种台面弹性/阻尼 + 安全边界防丢反弹）
-- [ ] **M3-04** 实现外延呼吸虚线框渲染 `src/core/rendering/haloRenderer.ts`（含接近邻居时暖金渐变反馈）与金缮流光/永久金缝/粒子特效系统 `src/core/rendering/kintsugiVfx.ts`
-- [ ] **M3-05** 实现内置 15 个精选关卡元数据 `src/config/builtinLevels.ts`、统一关卡注册表 `src/config/levelRegistry.ts` 及程序化艺术品与 3 款台面纹理生成器 `src/core/rendering/proceduralArt.ts`
+- [x] **M3-01** 实现 PixiJS v8 分层舞台与 9:16 响应式中央操作台视口管理 `src/render/pixiStage.ts`（支持窗口尺寸变化与高 DPR 清晰度控制）
+- [x] **M3-02** 实现共享纹理 Polygon Mesh 构建器 `src/render/fragmentMesh.ts`：使用 `earcut` 三角化与 UV 映射，支持 2.5D 瓷器胎土断面厚度层与边缘微高光，控制画布 Draw Call ≤ 10
+- [x] **M3-03** 实现俯视伪 3D 下坠动画与台面散射滑移物理 `src/core/physics/fallAndScatter.ts`（1.55s 亮相 → 重力下坠缩放与投影收紧 → 触地屏震 + 3 种台面弹性/阻尼 + 安全边界防丢反弹）
+- [x] **M3-04** 实现外延呼吸虚线框渲染 `src/render/haloRenderer.ts`（含接近邻居时暖金渐变反馈）与金缮流光/永久金缝/粒子特效系统 `src/render/kintsugiVfx.ts`
+- [x] **M3-05** 实现内置 15 个精选关卡元数据 `src/config/builtinLevels.ts`、统一关卡注册表 `src/config/levelRegistry.ts` 及程序化艺术品与 3 款台面纹理生成器 `src/render/proceduralArt.ts`
 
 > **里程碑验收**：在浏览器运行可完整观看 15 关的展品亮相、俯视下坠、Voronoi 异形破碎弹射与 2.5D 瓷片静态呈现，提交 M3 Commit。
 
