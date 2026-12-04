@@ -176,8 +176,21 @@ export function computeTidyLayoutPlan(
     }
 
     const [targetCx, targetCy] = usableSlots[bestIdx];
-    const clampedCx = Math.max(safeBounds.minX, Math.min(safeBounds.maxX, targetCx));
-    const clampedCy = Math.max(safeBounds.minY, Math.min(safeBounds.maxY, targetCy));
+    const halfW = Math.min(
+      (safeBounds.maxX - safeBounds.minX) * 0.38,
+      (group.worldAABB.maxX - group.worldAABB.minX) * 0.5
+    );
+    const halfH = Math.min(
+      (safeBounds.maxY - safeBounds.minY) * 0.38,
+      (group.worldAABB.maxY - group.worldAABB.minY) * 0.5
+    );
+    const minCx = Math.max(safeBounds.minX, safeBounds.minX - 10 + halfW);
+    const maxCx = Math.min(safeBounds.maxX, safeBounds.maxX + 10 - halfW);
+    const minCy = Math.max(safeBounds.minY, safeBounds.minY - 10 + halfH);
+    const maxCy = Math.min(safeBounds.maxY, safeBounds.maxY + 10 - halfH);
+
+    const clampedCx = Math.max(minCx, Math.min(maxCx, targetCx));
+    const clampedCy = Math.max(minCy, Math.min(maxCy, targetCy));
     const dx = clampedCx - curC[0];
     const dy = clampedCy - curC[1];
 

@@ -1,24 +1,49 @@
 # 《碎境重构》（Restoration of Splinters）
 
-> 一款融合**物理破坏解压、高自由度无网格磁吸拼图、东方金缮修复美学**的移动端 H5 休闲益智游戏。
+> 一款融合**解压物理破碎**、**无网格边缘磁吸拼图**与**东方金缮美学**的竖屏单手 H5 休闲益智游戏。
 
-## 项目文档
+## 快速开始
 
-- [产品需求规格说明书（PRD）](docs/PRD.md)
-- [游戏系统、视觉与交互设计文档（DESIGN）](docs/DESIGN.md)
-- [技术架构与核心算法方案（TECH_SPEC）](docs/TECH_SPEC.md)
-- [研发任务跟踪清单（CHECKLIST）](docs/CHECKLIST.md)
+```bash
+# 安装依赖
+npm install
 
-## 核心特性
+# 本地开发预览（支持移动端竖屏与 PC 桌面端居中预览）
+npm run dev
 
-- **解压物理破碎演出**：俯视伪 3D 自由落体下坠 + 偏心应力源 Voronoi 动态破碎 + 三款可切换工作台面材质（紫檀木案、玄武岩石、深青丝绒）。
-- **高自由度金缮磁吸**：无固定网格约束，基于拓扑邻接图 + 外延呼吸虚线框 + 共享边感应带重合度算法实现丝滑吸附与底层逻辑穿透抽离；碎片默认不旋转，并可在配置中随时开启 45° 单手旋转挑战。
-- **全量参数可配置**：支持实时调优吸附容差、感应框宽度、长按时长、旋转开关、提示与整理 CD 冷却等核心参数。
-- **珍宝阁与 UGC【私家印记】**：支持 300% 细节检视、“无瑕原貌 ↔ 金缮裂纹”双态渐变切换、本地相册自制关卡与金缮长图海报分享。
-- **外部素材导入打包工具**：内置 `npm run assets:import` CLI，支持批量导入外部高清文物/画作图并自动提取异形透明轮廓，随游戏一键打包发布。
+# 运行全部 24 项单元与 60 块碎片满载压力测试
+npm test
 
-## 项目管理规范
+# 一键发布打包（外部资源导入检查 -> 清单校验 -> TypeScript 类型检查 -> 单测 -> Vite 生产构建 dist/）
+npm run release
+```
 
-本项目严格基于 `docs/` 项目文档与 [docs/CHECKLIST.md](docs/CHECKLIST.md) 推进研发：
-- 每完成一个里程碑或独立任务项，同步更新 `CHECKLIST.md` 进度；
-- 验证通过后执行规范的 Git Commit（`commit task completion`）。
+## 外部图像导入与打包发布工具
+
+游戏内置 15 关精选程序化艺术品（覆盖 2D 名画与 2.5D 异形瓷器），同时提供完整的 Node.js CLI 工具支持**打包发布前导入外部高清图像、桌案纹理与音频**（详阅 [assets-import/README.md](file:///Users/dcjojo/project/ai/photo-game/assets-import/README.md)）：
+
+```bash
+# 批量导入外部目录（自动缩放、生成缩略图、离线预烘焙透明 PNG 异形轮廓）
+npm run assets:import -- --input ./assets-import --max-size 1600 --format webp
+
+# 单张快速导入为新增关卡或替换内置关卡
+npm run assets:import -- --file ./my-vase.png --replace level-006 --name "明青花梅瓶"
+
+# 校验已导入资源与打包产物完整性
+npm run assets:validate && npm run build
+```
+
+## 项目文档导航
+
+- **产品需求规格说明书**：[docs/PRD.md](file:///Users/dcjojo/project/ai/photo-game/docs/PRD.md)
+- **系统、UI 与视听交互设计**：[docs/DESIGN.md](file:///Users/dcjojo/project/ai/photo-game/docs/DESIGN.md)
+- **技术架构、算法与导入工具方案**：[docs/TECH_SPEC.md](file:///Users/dcjojo/project/ai/photo-game/docs/TECH_SPEC.md)
+- **研发任务跟踪清单**：[docs/CHECKLIST.md](file:///Users/dcjojo/project/ai/photo-game/docs/CHECKLIST.md)
+
+## 核心特性概览
+
+- **俯视伪 3D 坠落与动态 Voronoi 破碎**：支持 2D 传世名画、2.5D 异形透明轮廓瓷器及本地 UGC 相册图片，三种案台材质（紫檀木案 / 玄武岩石面 / 吸光丝绒）联动物理弹跳与阻尼。
+- **高自由度边缘磁吸与逻辑穿透**：基于外延虚线框（Detection Halo）与修正版共享边贴合度算法，支持多层堆叠下的非可见层穿透提取、防叠压误吸与金缮流金融合。
+- **可配置玩法与辅助系统**：默认关闭碎片旋转（可在游戏设置/配置项中开启 45° 离散轻点旋转）；【金石观微】提示与【重整桌面】防死锁冷却 CD 均支持在游戏配置项中动态调整。
+- **ASMR 程序化音效与触感**：内置 Web Audio API 拟真声学合成器（预留外部音频热覆盖），支持 Android 原生震动与 iOS 优雅降级。
+- **珍宝阁与 UGC 私家印记**：支持最高 300% 双指/滚轮检视、无瑕原貌/金缮修复态双向平滑切换、重玩摔碎以及 `1080×1620` 金缮水印长图海报合成导出。
