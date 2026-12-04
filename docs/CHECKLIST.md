@@ -18,6 +18,7 @@
 | **M6** | 完整 UI 视图、珍宝阁与 UGC 私家印记 | ✅ 已完成 | 三段 HUD + 300% 双态检视 + UGC + 长图海报 |
 | **M7** | 外部图像导入与打包发布 CLI 工具 | ✅ 已完成 | `assets:import` + Alpha 轮廓追踪 + `release` 流水线 |
 | **M8** | 性能压测、全链路验证与发布验收 | ✅ 已完成 | 60 块压测 / 浏览器实测 0 报错 / 缺陷修复 / 打包回归 |
+| **M9** | 500 关真实馆藏、全屏多意外动画与视觉大升级 | ✅ 已完成 | 500 关 CC0 严检去底 / 4 套绘本意外 / 锯齿瓷片 / 细线与无裂纹通关 |
 
 ---
 
@@ -120,3 +121,13 @@
 - [x] **M8-01** 验证 60 块碎片异形瓷器满载场景（`tests/m8.perf-and-e2e.test.ts`）：Voronoi 剖分、单帧吸附检测耗时 `< 1ms`、重整排布、中途存档序列化恢复与 `60 → 1` 全流程通关评星全部通过
 - [x] **M8-02** 端到端全流程真实浏览器实测验收（`http://localhost:4173/`）：验证 0 控制台报错、三阶段选关、开局坠落破碎 WebGL 渲染、提示 CD 倒计时、重整桌面、设置弹窗（默认关闭旋转 + 全量参数与 CD 调优）、珍宝阁与 UGC 入口
 - [x] **M8-03** 修复浏览器实测发现的【重整桌面】边缘碎片轻微裁切问题（`tidyLayout.ts` 增加碎片包围盒半宽/半高安全内缩），同步更新 [README.md](file:///Users/dcjojo/project/ai/photo-game/README.md) 与本 CHECKLIST 状态，通过 `npm run release` 并完成最终发布 Commit
+
+---
+
+## M9：500 关真实博物馆馆藏、全屏多意外动画与核心体验升级
+
+- [x] **M9-01** 修补完成后呈现无裂纹完整原图（通关流金消融切换完整原图 `Sprite`、合并跳过内部斜面描边与 `0.35px` 亚像素消缝、珍宝阁默认无瑕原貌）与打碎后 Fisher-Yates 打乱次序均匀平铺、大小适中且堆叠同坐标严格优先最上层 `hitTest`（Commit `d7754a0`）
+- [x] **M9-02** 接入克利夫兰艺术博物馆 CC0 开源馆藏与 macOS Vision (`remove-bg.swift`) 批量去底管线，升级内部断裂边镜像有机锯齿（10~18 边瓷片断口）、`0.95px` 纤细拼合线型、古宣素案默认台面与无遮挡通关底部典藏交代浮卡（Commit `c869af3`）
+- [x] **M9-03** 制作 4 套零 SVG 手绘绘本全屏随机意外开局动画（`accidentIntroScene.ts`：猫咪推落 / 猫狗追逐撞柜 / 宝宝踮脚碰掉 / 猫鼠大追逐），修复全屏满幅播放 Bug，为全量藏品生成中文馆藏赏析并在通关交代与珍宝阁检视页完整展示，增加四角透明 + 中轴单件连通 + 防灰底四重严格质检（Commit `95b6c93`）
+- [x] **M9-04** 扩充至 **500 关真实博物馆馆藏**（320 件单件去底器物 + 180 幅满幅名画），升级 500 关分批加载（40 关/批）、搜索与关号（1–500）直达、Vite 三分包优化，通过 `npm run release` 与浏览器 0 报错 / 0 404 实机验收（Commit `f22debf`）
+- [x] **M9-05** 同步更新全套项目文档（[PRD.md](file:///Users/dcjojo/project/ai/photo-game/docs/PRD.md)、[DESIGN.md](file:///Users/dcjojo/project/ai/photo-game/docs/DESIGN.md)、[TECH_SPEC.md](file:///Users/dcjojo/project/ai/photo-game/docs/TECH_SPEC.md)、[CHECKLIST.md](file:///Users/dcjojo/project/ai/photo-game/docs/CHECKLIST.md)、[README.md](file:///Users/dcjojo/project/ai/photo-game/README.md)）至 v1.1 现网基线
