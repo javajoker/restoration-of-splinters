@@ -47,7 +47,7 @@ export class GalleryView {
   // Inspector zoom/pan state
   private currentTarget: InspectorTarget | null = null;
   private currentArtworkCanvas: HTMLCanvasElement | null = null;
-  private showKintsugi = true;
+  private showKintsugi = false;
   private scale = 1;
   private panX = 0;
   private panY = 0;
@@ -86,8 +86,8 @@ export class GalleryView {
       <div class="inspector-top">
         <button type="button" class="icon-btn" data-ins-back aria-label="返回珍宝阁">←</button>
         <div class="state-toggle" role="group" aria-label="修复状态切换">
-          <button type="button" data-state="flawless">无瑕原貌</button>
-          <button type="button" class="active" data-state="kintsugi">金缮修复</button>
+          <button type="button" class="active" data-state="flawless">无瑕原貌</button>
+          <button type="button" data-state="kintsugi">金缮裂纹</button>
         </div>
       </div>
       <div class="zoom-indicator" data-zoom-badge>100%</div>
@@ -361,7 +361,7 @@ export class GalleryView {
 
   async openInspector(target: InspectorTarget): Promise<void> {
     this.currentTarget = target;
-    this.showKintsugi = true;
+    this.showKintsugi = false;
     this.scale = 1;
     this.panX = 0;
     this.panY = 0;
@@ -374,10 +374,10 @@ export class GalleryView {
 
     stack.style.transform = 'translate3d(0px, 0px, 0) scale(1)';
     zoomBadge.textContent = '100%';
-    crackCanvas.style.opacity = '1';
+    crackCanvas.style.opacity = '0';
 
     this.inspectorEl.querySelectorAll('[data-state]').forEach((b) => {
-      b.classList.toggle('active', (b as HTMLElement).dataset.state === 'kintsugi');
+      b.classList.toggle('active', (b as HTMLElement).dataset.state === 'flawless');
     });
 
     this.inspectorEl.querySelector('[data-ins-title]')!.textContent = target.title;

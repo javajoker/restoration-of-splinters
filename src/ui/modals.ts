@@ -100,8 +100,8 @@ export class SettingsModal {
 
       <div class="setting-row">
         <div>
-          <div>金缮流金裂纹</div>
-          <div class="setting-desc">拼合接缝保留东方金缮鎏金艺术纹路</div>
+          <div>拼合过程显示金缮金线</div>
+          <div class="setting-desc">默认关闭；修补完成后将还原为无裂纹的完整原图</div>
         </div>
         <input type="checkbox" data-bool="kintsugi_effect" ${cfg.kintsugi_effect ? 'checked' : ''} />
       </div>

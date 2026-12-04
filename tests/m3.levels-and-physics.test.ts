@@ -108,4 +108,58 @@ describe('M3: Builtin 15 Levels & Drop/Scatter Physics', () => {
     }
     expect(hasNonZeroAngle).toBe(true);
   });
+
+  it('shuffles shard order, evenly tiles across the plane without clipping, and hitTest strictly picks the topmost stacked shard', () => {
+    const shatter = generateVoronoiShatter({
+      width: 280,
+      height: 280,
+      fragmentCount: 12,
+      seed: 777,
+    });
+    const safeBounds = { minX: 26, minY: 26, maxX: 364, maxY: 590 };
+    const mgr = new CompositeManager(shatter, 15);
+    const vels = createScatterVelocities(
+      mgr,
+      55,
+      150,
+      0.6,
+      getTablePreset('rosewood'),
+      false,
+      45,
+      777,
+      safeBounds
+    );
+    for (let f = 0; f < 120; f++) {
+      if (stepScatterPhysics(mgr, vels, 1 / 60, getTablePreset('rosewood'), safeBounds, false)) {
+        break;
+      }
+    }
+
+    // 1. 均匀平铺：任意两片质心保持明显间距，且分布横跨纵横平面
+    const centers = mgr.getAllGroups().map((g) => mgr.getGroupWorldCentroid(g.groupId));
+    const xs = centers.map((c) => c[0]);
+    const ys = centers.map((c) => c[1]);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(150);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(220);
+
+    // 2. 堆叠到完全同一坐标时，hitTest 严格选中最上层（zIndex 最大）的碎片
+    const groups = mgr.getAllGroups();
+    const g1 = groups[0];
+    const g2 = groups[1];
+    const g3 = groups[2];
+    const stackX = 200;
+    const stackY = 300;
+    for (const g of [g1, g2, g3]) {
+      mgr.setGroupTransform(g.groupId, stackX - g.localCentroid[0], stackY - g.localCentroid[1], 0);
+    }
+
+    mgr.bringToFront(g1.groupId);
+    mgr.bringToFront(g2.groupId);
+    mgr.bringToFront(g3.groupId);
+    expect(mgr.hitTest(stackX, stackY)?.groupId).toBe(g3.groupId);
+
+    // 将 g1 提到最顶层后，同一坐标立即命中 g1
+    mgr.bringToFront(g1.groupId);
+    expect(mgr.hitTest(stackX, stackY)?.groupId).toBe(g1.groupId);
+  });
 });

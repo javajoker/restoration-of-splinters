@@ -185,10 +185,14 @@ export class CompositeManager {
   }
 
   /**
-   * 按 zIndex 从顶层向下执行精确多边形命中检测
+   * 按 zIndex 严格从顶层向下执行精确多边形命中检测：
+   * Pass 1：精确多边形包含检测，堆叠到同一坐标时严格选中最上层（zIndex 最大）碎片；
+   * Pass 2：仅当手指落在空白处时，在 touchSlopPx（默认 8px）范围内按最上层优先容错命中，提升移动端小碎片点选舒适度。
    */
-  hitTest(worldX: number, worldY: number): CompositeGroup | null {
-    const sorted = this.getAllGroups().sort((a, b) => b.zIndex - a.zIndex);
+  hitTest(worldX: number, worldY: number, touchSlopPx = 8): CompositeGroup | null {
+    const sorted = this.getAllGroups().sort((a, b) => b.zIndex - a.zIndex || b.groupId - a.groupId);
+
+    // Pass 1: 严格多边形内部命中（最上层绝对优先）
     for (const g of sorted) {
       if (
         worldX < g.worldAABB.minX ||
@@ -198,7 +202,6 @@ export class CompositeManager {
       ) {
         continue;
       }
-      // 逆变换到本地原图坐标进行精确点在多边形内判定
       const dx = worldX - g.tx;
       const dy = worldY - g.ty;
       const cos = Math.cos(-g.rotationRad);
@@ -212,6 +215,47 @@ export class CompositeManager {
         }
       }
     }
+
+    if (touchSlopPx <= 0) return null;
+
+    // Pass 2: 移动端手指容错吸附命中（仅在未直接点中任何多边形内部时触发，仍保持最上层优先）
+    const slopSq = touchSlopPx * touchSlopPx;
+    for (const g of sorted) {
+      if (
+        worldX < g.worldAABB.minX - touchSlopPx ||
+        worldX > g.worldAABB.maxX + touchSlopPx ||
+        worldY < g.worldAABB.minY - touchSlopPx ||
+        worldY > g.worldAABB.maxY + touchSlopPx
+      ) {
+        continue;
+      }
+      const dx = worldX - g.tx;
+      const dy = worldY - g.ty;
+      const cos = Math.cos(-g.rotationRad);
+      const sin = Math.sin(-g.rotationRad);
+      const lx = dx * cos - dy * sin;
+      const ly = dx * sin + dy * cos;
+
+      for (const fid of g.fragmentIds) {
+        const frag = this.fragmentsById.get(fid);
+        if (!frag) continue;
+        const poly = frag.polygon;
+        for (let i = 0; i < poly.length; i++) {
+          const [ax, ay] = poly[i];
+          const [bx, by] = poly[(i + 1) % poly.length];
+          const ex = bx - ax;
+          const ey = by - ay;
+          const lenSq = ex * ex + ey * ey;
+          const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((lx - ax) * ex + (ly - ay) * ey) / lenSq)) : 0;
+          const px = ax + t * ex;
+          const py = ay + t * ey;
+          if ((lx - px) ** 2 + (ly - py) ** 2 <= slopSq) {
+            return g;
+          }
+        }
+      }
+    }
+
     return null;
   }
 

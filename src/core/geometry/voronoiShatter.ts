@@ -378,9 +378,9 @@ export function generateVoronoiShatter(options: ShatterOptions): ShatterResult {
   }
 
   const totalArea = rawPolygons.reduce((sum, p) => sum + polygonArea(p), 0);
-  // 最小碎片面积阈值：保证每块在移动端都易于单指点选，同时在高块数(60片)时自动按平均面积缩放
+  // 最小碎片面积阈值：保证每块大小适中、在移动端都易于单指点选，避免极小碎渣
   const avgArea = totalArea / Math.max(1, targetCount);
-  const minShardArea = Math.min(avgArea * 0.22, Math.max(totalArea * 0.008, 120));
+  const minShardArea = Math.max(avgArea * 0.32, Math.min(avgArea * 0.45, 420));
   rawPolygons = mergeTinyShards(rawPolygons, minShardArea);
 
   const fragments: FragmentData[] = rawPolygons.map((polygon, id) => {

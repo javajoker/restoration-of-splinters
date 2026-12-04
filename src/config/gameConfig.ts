@@ -31,7 +31,7 @@ export const DEFAULT_GAME_CONFIG: Readonly<GameConfig> = Object.freeze({
   rotation_step_deg: 45,
   rotation_snap_tolerance_deg: 15,
   shatter_bounciness: 0.6,
-  kintsugi_effect: true,
+  kintsugi_effect: false,
   lerp_snap_duration: 120,
   hint_cooldown_seconds: 30,
   tidy_cooldown_seconds: 1,

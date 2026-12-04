@@ -164,6 +164,8 @@ export class LevelController {
   // Drop & scatter state
   private showcaseSprite: Sprite | null = null;
   private showcaseShadow: Graphics | null = null;
+  private victorySprite: Sprite | null = null;
+  private victoryShadow: Graphics | null = null;
   private dropElapsedSec = 0;
   private dropAngularSeed = 0.5;
   private scatterVelocities: ShardVelocity[] = [];
@@ -301,9 +303,9 @@ export class LevelController {
     this.artworkCanvas = loaded.canvas;
     this.artworkTexture = Texture.from(loaded.canvas);
 
-    // 计算操作台内展品最佳显示尺寸（最大占宽 65%、高 54%）
-    const maxW = this.stage.stageWidth * 0.65;
-    const maxH = this.stage.stageHeight * 0.54;
+    // 计算操作台内展品适中显示尺寸（最大占宽 74%、高 62%），确保各碎片大小适中、手指易选中
+    const maxW = this.stage.stageWidth * 0.74;
+    const maxH = this.stage.stageHeight * 0.62;
     const scale = Math.min(maxW / loaded.width, maxH / loaded.height);
     this.displayWidth = Math.round(loaded.width * scale);
     this.displayHeight = Math.round(loaded.height * scale);
@@ -440,19 +442,21 @@ export class LevelController {
       const frags = Array.from(group.fragmentIds)
         .map((id) => this.manager!.fragmentsById.get(id)!)
         .filter(Boolean);
+      const sealed = this.manager.getGroupSealedSegments(group.groupId);
       const vis = createGroupVisual(
         group,
         frags,
         this.artworkTexture,
         this.displayWidth,
         this.displayHeight,
-        this.currentLevel.is25D
+        this.currentLevel.is25D,
+        sealed
       );
-      const sealed = this.manager.getGroupSealedSegments(group.groupId);
       redrawKintsugiSeams(vis.seamGfx, sealed, this.config.kintsugi_effect);
       this.visuals.set(group.groupId, vis);
       this.stage.boardLayer.addChild(vis.root);
     }
+    this.stage.boardLayer.sortChildren();
   }
 
   private rebuildSingleGroupVisual(groupId: number): void {
@@ -464,6 +468,7 @@ export class LevelController {
     const frags = Array.from(group.fragmentIds)
       .map((id) => this.manager!.fragmentsById.get(id)!)
       .filter(Boolean);
+    const sealed = this.manager.getGroupSealedSegments(groupId);
 
     const newGeom = buildBatchedFragmentsGeometry(frags, this.displayWidth, this.displayHeight);
     const oldGeom = vis.mesh.geometry;
@@ -471,13 +476,10 @@ export class LevelController {
     oldGeom.destroy();
 
     redrawGroupShadow(vis.shadowGfx, frags, vis.isSelected);
-    redrawGroupBevel(vis.bevelGfx, frags, this.currentLevel.is25D);
-    redrawKintsugiSeams(
-      vis.seamGfx,
-      this.manager.getGroupSealedSegments(groupId),
-      this.config.kintsugi_effect
-    );
+    redrawGroupBevel(vis.bevelGfx, frags, this.currentLevel.is25D, sealed);
+    redrawKintsugiSeams(vis.seamGfx, sealed, this.config.kintsugi_effect);
     syncGroupVisualTransform(vis, group);
+    this.stage.boardLayer.sortChildren();
   }
 
   // --- 主循环 ---
@@ -571,7 +573,8 @@ export class LevelController {
       tablePreset,
       this.config.allow_rotation,
       this.config.rotation_step_deg,
-      this.manager.shatter.seed
+      this.manager.shatter.seed,
+      this.getSafeBounds()
     );
     this.buildAllGroupVisuals();
 
@@ -727,7 +730,10 @@ export class LevelController {
       this.manager.bringToFront(gid);
       const g = this.manager.getGroup(gid);
       const vis = this.visuals.get(gid);
-      if (g && vis) syncGroupVisualTransform(vis, g);
+      if (g && vis) {
+        syncGroupVisualTransform(vis, g);
+        this.stage.boardLayer.sortChildren();
+      }
 
       if (this.config.allow_rotation) {
         this.startGroupStepRotation(gid);
@@ -765,6 +771,7 @@ export class LevelController {
     const frags = Array.from(group.fragmentIds).map((id) => this.manager!.fragmentsById.get(id)!);
     redrawGroupShadow(vis.shadowGfx, frags, true);
     syncGroupVisualTransform(vis, group);
+    this.stage.boardLayer.sortChildren();
 
     this.audioHooks.playPickup?.();
     this.platform.vibrate(15);
@@ -1093,12 +1100,41 @@ export class LevelController {
     this.stage.hintGfx.clear();
 
     const targetScale = Math.min(
-      (this.stage.stageWidth * 0.74) / this.displayWidth,
-      (this.stage.stageHeight * 0.56) / this.displayHeight,
-      1.22
+      (this.stage.stageWidth * 0.78) / this.displayWidth,
+      (this.stage.stageHeight * 0.6) / this.displayHeight,
+      1.2
     );
     const targetTx = (this.stage.stageWidth - this.displayWidth) * 0.5;
     const targetTy = (this.stage.stageHeight - this.displayHeight) * 0.42;
+
+    // 预建无裂纹完整原图 Sprite 与柔影，在通关流金演出中平滑消融所有接缝、呈现完整无瑕图片
+    this.stage.showcaseLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    if (this.artworkTexture) {
+      const shadow = new Graphics();
+      shadow.ellipse(0, 0, this.displayWidth * 0.44, this.displayHeight * 0.44);
+      shadow.fill({ color: 0x050403, alpha: 0.34 });
+      shadow.alpha = 0;
+
+      const sprite = new Sprite(this.artworkTexture);
+      sprite.anchor.set(0.5);
+      sprite.width = this.displayWidth;
+      sprite.height = this.displayHeight;
+      sprite.alpha = 0;
+
+      const worldC = transformPoint(
+        [this.displayWidth * 0.5, this.displayHeight * 0.5],
+        g.tx,
+        g.ty,
+        g.rotationRad
+      );
+      shadow.position.set(worldC[0], worldC[1] + 10);
+      sprite.position.set(worldC[0], worldC[1]);
+      sprite.rotation = g.rotationRad;
+
+      this.stage.showcaseLayer.addChild(shadow, sprite);
+      this.victoryShadow = shadow;
+      this.victorySprite = sprite;
+    }
 
     this.victoryAnim = {
       groupId: survivorGroupId,
@@ -1134,26 +1170,67 @@ export class LevelController {
     const vis = this.visuals.get(anim.groupId);
     if (g && vis) {
       const rotDiff = wrapAngleRad(0 - anim.fromRot);
-      this.manager.setGroupTransform(
-        anim.groupId,
-        anim.fromTx + (anim.toTx - anim.fromTx) * ease,
-        anim.fromTy + (anim.toTy - anim.fromTy) * ease,
-        wrapAngleRad(anim.fromRot + rotDiff * ease)
-      );
-      vis.liftScale = anim.fromScale + (anim.toScale - anim.fromScale) * ease;
+      const curTx = anim.fromTx + (anim.toTx - anim.fromTx) * ease;
+      const curTy = anim.fromTy + (anim.toTy - anim.fromTy) * ease;
+      const curRot = wrapAngleRad(anim.fromRot + rotDiff * ease);
+      const curScale = anim.fromScale + (anim.toScale - anim.fromScale) * ease;
+
+      this.manager.setGroupTransform(anim.groupId, curTx, curTy, curRot);
+      vis.liftScale = curScale;
       syncGroupVisualTransform(vis, g);
 
-      // 全量裂纹流金脉冲封存
-      const shimmer = Math.sin(t * Math.PI);
-      redrawKintsugiSeams(
-        vis.seamGfx,
-        this.manager.getGroupSealedSegments(anim.groupId),
-        this.config.kintsugi_effect,
-        shimmer
-      );
+      // 前半段金光闪过修复接缝，后半段彻底消融为无裂纹完整原图
+      const shimmer = t < 0.5 ? Math.sin((t / 0.5) * Math.PI) : 0;
+      if (shimmer > 0.02) {
+        redrawKintsugiSeams(
+          vis.seamGfx,
+          this.manager.getGroupSealedSegments(anim.groupId),
+          true,
+          shimmer
+        );
+        vis.seamGfx.alpha = shimmer;
+      } else {
+        vis.seamGfx.clear();
+      }
+
+      const blend = Math.max(0, Math.min(1, (t - 0.3) / 0.55));
+      vis.root.alpha = 1 - blend;
+
+      if (this.victorySprite && this.victoryShadow && this.artworkTexture) {
+        const worldCenter = transformPoint(
+          [this.displayWidth * 0.5, this.displayHeight * 0.5],
+          curTx,
+          curTy,
+          curRot
+        );
+        // 与 vis.root 以 localCentroid 为缩放中心保持精确重合
+        const pivotWorld = transformPoint(g.localCentroid, curTx, curTy, curRot);
+        const cx = pivotWorld[0] + (worldCenter[0] - pivotWorld[0]) * curScale;
+        const cy = pivotWorld[1] + (worldCenter[1] - pivotWorld[1]) * curScale;
+
+        this.victorySprite.position.set(cx, cy);
+        this.victorySprite.rotation = curRot;
+        this.victorySprite.scale.set(
+          (this.displayWidth / this.artworkTexture.width) * curScale,
+          (this.displayHeight / this.artworkTexture.height) * curScale
+        );
+        this.victorySprite.alpha = blend;
+
+        this.victoryShadow.position.set(cx, cy + 12 * curScale);
+        this.victoryShadow.scale.set(curScale);
+        this.victoryShadow.alpha = blend * 0.85;
+      }
     }
 
     if (t >= 1) {
+      if (vis) {
+        vis.root.visible = false;
+        vis.seamGfx.clear();
+      }
+      if (this.victorySprite && this.victoryShadow) {
+        this.victorySprite.alpha = 1;
+        this.victoryShadow.alpha = 0.85;
+      }
       this.victoryAnim = null;
       this.phase = 'cleared';
       const rating = calculateStarRating({
@@ -1250,6 +1327,10 @@ export class LevelController {
     this.rotateAnim = null;
     this.tidyAnim = null;
     this.victoryAnim = null;
+    this.showcaseSprite = null;
+    this.showcaseShadow = null;
+    this.victorySprite = null;
+    this.victoryShadow = null;
     this.stage.clearBoard();
     this.visuals.clear();
     if (this.artworkTexture) {

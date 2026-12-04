@@ -32,12 +32,21 @@ export function buildBatchedFragmentsGeometry(
   for (const frag of fragments) {
     const poly = frag.polygon;
     if (poly.length < 3) continue;
-
+    const [cx, cy] = frag.centroid;
     const flatCoords: number[] = [];
     for (const [x, y] of poly) {
       flatCoords.push(x, y);
-      positions.push(x, y);
-      uvs.push(x / displayWidth, y / displayHeight);
+      // 极微小 0.35px 外扩消除 WebGL 拼接多边形间的亚像素锯齿细缝
+      const dx = x - cx;
+      const dy = y - cy;
+      const d = Math.hypot(dx, dy) || 1;
+      const px = x + (dx / d) * 0.35;
+      const py = y + (dy / d) * 0.35;
+      positions.push(px, py);
+      uvs.push(
+        Math.max(0, Math.min(1, px / displayWidth)),
+        Math.max(0, Math.min(1, py / displayHeight))
+      );
     }
 
     const triIndices = earcut(flatCoords);
@@ -77,13 +86,40 @@ export function redrawGroupShadow(
   }
 }
 
+function isEdgeSealed(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  sealedSegments: readonly Segment[]
+): boolean {
+  if (sealedSegments.length === 0) return false;
+  const mx = (x1 + x2) * 0.5;
+  const my = (y1 + y2) * 0.5;
+  for (const s of sealedSegments) {
+    const dx = s.bx - s.ax;
+    const dy = s.by - s.ay;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1) continue;
+    const t = ((mx - s.ax) * dx + (my - s.ay) * dy) / lenSq;
+    if (t < -0.08 || t > 1.08) continue;
+    const px = s.ax + t * dx;
+    const py = s.ay + t * dy;
+    if (Math.hypot(mx - px, my - py) <= 2.4) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * 2.5D 瓷片厚度截面层与边缘釉面微高光/暗边绘制
+ * 2.5D 瓷片厚度截面层与外边界釉面微高光/暗边绘制（自动跳过已融合内部接缝，确保已拼合区域平整无裂纹）
  */
 export function redrawGroupBevel(
   gfx: Graphics,
   fragments: readonly FragmentData[],
-  is25D: boolean
+  is25D: boolean,
+  sealedSegments: readonly Segment[] = []
 ): void {
   gfx.clear();
   for (const frag of fragments) {
@@ -91,24 +127,24 @@ export function redrawGroupBevel(
     if (poly.length < 3) continue;
 
     if (is25D) {
-      // 1. 右下偏移 3.5px 绘制浅暖灰瓷胎断裂厚度截面
+      // 1. 右下偏移绘制浅暖灰瓷胎断裂厚度底托（位于 Mesh 之下，仅在外轮廓边显现立体厚度）
       gfx.poly(
-        poly.flatMap(([x, y]) => [x + 3.2, y + 3.6]),
+        poly.flatMap(([x, y]) => [x + 3.0, y + 3.4]),
         true
       );
-      gfx.fill({ color: 0xd9cfc1, alpha: 0.92 });
-      gfx.stroke({ color: 0x8a7d6c, width: 1, alpha: 0.65 });
+      gfx.fill({ color: 0xd9cfc1, alpha: 0.9 });
     }
 
-    // 2. 沿多边形边缘绘制 45° 左上釉面高光与右下微暗边
+    // 2. 仅沿未融合的外暴露边缘绘制 45° 左上釉面高光与右下微暗边
     for (let i = 0; i < poly.length; i++) {
       const [x1, y1] = poly[i];
       const [x2, y2] = poly[(i + 1) % poly.length];
+      if (isEdgeSealed(x1, y1, x2, y2, sealedSegments)) continue;
+
       const dx = x2 - x1;
       const dy = y2 - y1;
       const len = Math.hypot(dx, dy);
       if (len < 1) continue;
-      // 屏幕正序外法线 = (dy/len, -dx/len)，与左上光源 (-0.707, -0.707) 点积
       const nx = dy / len;
       const ny = -dx / len;
       const light = nx * -0.707 + ny * -0.707;
@@ -118,14 +154,14 @@ export function redrawGroupBevel(
       if (light > 0.1) {
         gfx.stroke({
           color: 0xfff8ea,
-          width: is25D ? 1.8 : 1.0,
-          alpha: (is25D ? 0.42 : 0.2) * light,
+          width: is25D ? 1.7 : 0.9,
+          alpha: (is25D ? 0.38 : 0.18) * light,
         });
       } else {
         gfx.stroke({
           color: 0x161210,
-          width: is25D ? 1.6 : 1.0,
-          alpha: (is25D ? 0.35 : 0.18) * Math.abs(light),
+          width: is25D ? 1.5 : 0.9,
+          alpha: (is25D ? 0.3 : 0.16) * Math.abs(light),
         });
       }
     }
@@ -141,7 +177,8 @@ export function createGroupVisual(
   texture: Texture,
   displayWidth: number,
   displayHeight: number,
-  is25D: boolean
+  is25D: boolean,
+  sealedSegments: readonly Segment[] = []
 ): GroupVisual {
   const root = new Container();
   root.zIndex = group.zIndex;
@@ -154,7 +191,7 @@ export function createGroupVisual(
   const haloGfx = new Graphics();
 
   redrawGroupShadow(shadowGfx, fragments, false);
-  redrawGroupBevel(bevelGfx, fragments, is25D);
+  redrawGroupBevel(bevelGfx, fragments, is25D, sealedSegments);
 
   root.addChild(shadowGfx, bevelGfx, mesh, seamGfx, haloGfx);
 
