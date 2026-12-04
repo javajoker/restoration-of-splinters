@@ -13,8 +13,8 @@
 | **M1** | 工程脚手架、配置中心与持久化基建 | ✅ 已完成 | Vite + TS + PixiJS v8 + 配置中心 + IndexedDB |
 | **M2** | 核心几何破碎与修正吸附算法 | ✅ 已完成 | Voronoi + 异形裁剪 + 修正共享边重合度 + 单测 |
 | **M3** | PixiJS 渲染管线、2.5D 瓷片与物理演出 | ✅ 已完成 | 共享纹理 Mesh + 俯视下坠 + 15 关程序化艺术品 |
-| **M4** | 单手交互控制、辅助功能与对局闭环 | 🔄 进行中 | 拖拽/可选旋转 + 穿透吸附 + 重整/提示 CD + 存档评星 |
-| **M5** | ASMR 程序化音效与触感引擎 | ⬜ 待开始 | Web Audio 合成 + 外部音频覆盖 + 震动降级 |
+| **M4** | 单手交互控制、辅助功能与对局闭环 | ✅ 已完成 | 拖拽/可选旋转 + 穿透吸附 + 重整/提示 CD + 存档评星 |
+| **M5** | ASMR 程序化音效与触感引擎 | 🔄 进行中 | Web Audio 合成 + 外部音频覆盖 + 震动降级 |
 | **M6** | 完整 UI 视图、珍宝阁与 UGC 私家印记 | ⬜ 待开始 | 三段 HUD + 300% 双态检视 + UGC + 长图海报 |
 | **M7** | 外部图像导入与打包发布 CLI 工具 | ⬜ 待开始 | `assets:import` + Alpha 轮廓追踪 + `release` 流水线 |
 | **M8** | 性能压测、全链路验证与发布验收 | ⬜ 待开始 | 60 FPS / Draw Call / 移动端适配 / 打包回归 |
@@ -69,12 +69,12 @@
 
 ## M4：单手交互控制、辅助功能与对局闭环
 
-- [ ] **M4-01** 实现单指触控状态机与碎片交互控制：支持按压 ≥ `long_press_duration` 或拖动 > 5px 进入浮起选中态（1.05× + 柔影 + 置顶 + 虚线框）、操作台安全边界钳制；支持开启旋转时轻点顺时针旋转 `rotation_step_deg`（45°）与底部辅助旋转按钮
-- [ ] **M4-02** 接入实时拖拽两级吸附判定（含非可见层穿透抽离底层逻辑邻居）与 `lerp_snap_duration`（120ms）Ease-Out 平滑归位、金缮融合及链式吸附演出
-- [ ] **M4-03** 实现【重整桌面】辅助器 `src/core/gameplay/tidyAssistant.ts`：计算底层遮挡率 ≥ 40% 碎片并弧线散排至边缘空位，接入可配置 `tidy_cooldown_ms`
-- [ ] **M4-04** 实现【金石观微】提示辅助器 `src/core/gameplay/hintAssistant.ts`：检索并置顶高亮一对邻接碎片共享边缘 3 秒，接入可配置 `hint_cooldown_ms`（支持 0 关闭冷却）及激励视频回调钩子
-- [ ] **M4-05** 实现单局核心会话控制器 `src/core/gameplay/gameSession.ts`：融合进度 `k/(N-1)` 统计、关键节点自动存档至 IndexedDB 与断线续玩恢复、1~3 星评定公式、连通分量归 1 触发通关拉镜流金封存
-- [ ] **M4-06** 编写评星公式、CD 冷却机制与存档序列化恢复单元测试 `tests/session.test.ts`
+- [x] **M4-01** 实现单指触控状态机与碎片交互控制（`src/core/gameplay/levelController.ts`）：支持按压 ≥ `long_press_duration` 或拖动 > 5px 进入浮起选中态（1.05× + 柔影 + 置顶 + 虚线框）、操作台安全边界钳制；支持开启旋转时轻点顺时针旋转 `rotation_step_deg`（45°）与底部辅助旋转按钮
+- [x] **M4-02** 接入实时拖拽两级吸附判定（含非可见层穿透抽离底层逻辑邻居）与 `lerp_snap_duration`（120ms）Ease-Out 平滑归位、金缮融合及链式吸附演出
+- [x] **M4-03** 实现【重整桌面】辅助器 `src/core/gameplay/tidyLayout.ts`：计算底层遮挡率 ≥ 40% 碎片并弧线散排至边缘空位，接入可配置 `tidy_cooldown_seconds`
+- [x] **M4-04** 实现【金石观微】提示辅助器 `src/core/gameplay/hintSystem.ts`：检索并置顶高亮一对邻接碎片共享边缘 3 秒，接入可配置 `hint_cooldown_seconds`（支持 0 关闭冷却）及激励视频回调钩子
+- [x] **M4-05** 实现单局核心会话控制器 `src/core/gameplay/levelController.ts` 与 `src/core/gameplay/scoringAndSave.ts`：融合进度 `k/(N-1)` 统计、关键节点自动存档至 IndexedDB 与断线续玩恢复、1~3 星评定公式、连通分量归 1 触发通关拉镜流金封存
+- [x] **M4-06** 编写评星公式、CD 冷却机制、重整算法与存档序列化恢复单元测试 `tests/m4.session-tidy-hint.test.ts`
 
 > **里程碑验收**：可完成从开局摔碎 → 拖拽/穿透吸附/重整/提示/存档续玩 → 完整通关评星的端到端闭环，提交 M4 Commit。
 
