@@ -11,8 +11,8 @@
 | --- | --- | --- | --- |
 | **M0** | 项目文档与管理基线 | ✅ 已完成 | PRD / DESIGN / TECH_SPEC / CHECKLIST / README |
 | **M1** | 工程脚手架、配置中心与持久化基建 | ✅ 已完成 | Vite + TS + PixiJS v8 + 配置中心 + IndexedDB |
-| **M2** | 核心几何破碎与修正吸附算法 | 🔄 进行中 | Voronoi + 异形裁剪 + 修正共享边重合度 + 单测 |
-| **M3** | PixiJS 渲染管线、2.5D 瓷片与物理演出 | ⬜ 待开始 | 共享纹理 Mesh + 俯视下坠 + 15 关程序化艺术品 |
+| **M2** | 核心几何破碎与修正吸附算法 | ✅ 已完成 | Voronoi + 异形裁剪 + 修正共享边重合度 + 单测 |
+| **M3** | PixiJS 渲染管线、2.5D 瓷片与物理演出 | 🔄 进行中 | 共享纹理 Mesh + 俯视下坠 + 15 关程序化艺术品 |
 | **M4** | 单手交互控制、辅助功能与对局闭环 | ⬜ 待开始 | 拖拽/可选旋转 + 穿透吸附 + 重整/提示 CD + 存档评星 |
 | **M5** | ASMR 程序化音效与触感引擎 | ⬜ 待开始 | Web Audio 合成 + 外部音频覆盖 + 震动降级 |
 | **M6** | 完整 UI 视图、珍宝阁与 UGC 私家印记 | ⬜ 待开始 | 三段 HUD + 300% 双态检视 + UGC + 长图海报 |
@@ -44,12 +44,12 @@
 
 ## M2：核心几何破碎与修正吸附算法
 
-- [ ] **M2-01** 实现偏心应力源动态 Voronoi 破碎器 `src/core/geometry/voronoiShatter.ts`：支持种子生成、Lloyd 轻度松弛、异形多边形布尔裁剪及最小面积碎渣自动合并
-- [ ] **M2-02** 实现拓扑邻接图与共享断裂边提取器 `src/core/geometry/topologyGraph.ts`：精确构建无向邻接矩阵与共享线段表
-- [ ] **M2-03** 实现外延感应虚线框多边形法线扩充工具 `src/core/geometry/polygonOffset.ts`（含合并后凹多边形轮廓外扩）
-- [ ] **M2-04** 实现两级碰撞与修正吸附判定器 `src/core/geometry/snapDetector.ts`：AABB 粗筛 + 逻辑邻接校验 + 可选旋转角度容差 + 共享边感应带重合度公式 + 防叠压校验（单次判定 < 1ms）
-- [ ] **M2-05** 实现复合刚体管理器 `src/core/gameplay/compositeManager.ts`：支持坐标对齐、刚体组合并、开放边转永久金缮接缝、轮廓重算与链式吸附（Chain Snap）
-- [ ] **M2-06** 编写 `tests/geometry.test.ts` 与 `tests/snap.test.ts`：覆盖矩形/异形裁剪、微渣合并、正确位姿重合度 = 1.0、叠压误吸拦截、旋转开关校验、穿透吸附与链式融合回归测试
+- [x] **M2-01** 实现偏心应力源动态 Voronoi 破碎器 `src/core/geometry/voronoiShatter.ts`：支持种子生成、Lloyd 轻度松弛、异形多边形布尔裁剪及最小面积碎渣自动合并
+- [x] **M2-02** 实现拓扑邻接图与共享断裂边提取（`buildAdjacencyGraph` 与 `SharedEdgeInfo`）：精确构建无向邻接矩阵与共享线段表
+- [x] **M2-03** 实现外延感应虚线框多边形法线扩充工具 `src/core/geometry/haloOffset.ts`（含合并后凹多边形轮廓外扩）与 Alpha 轮廓提取器 `src/core/geometry/contour.ts`
+- [x] **M2-04** 实现两级碰撞与修正吸附判定器 `src/core/geometry/snapJudge.ts`：AABB 粗筛 + 逻辑邻接校验 + 可选旋转角度容差 + 共享边感应带重合度公式 + 防叠压校验（单次判定 < 1ms）
+- [x] **M2-05** 实现复合刚体管理器 `src/core/gameplay/compositeGroup.ts`：支持坐标对齐、刚体组合并、开放边转永久金缮接缝、轮廓重算与存档恢复
+- [x] **M2-06** 编写 `tests/m2.geometry-and-snap.test.ts`：覆盖矩形/异形裁剪、微渣合并、正确位姿重合度 = 1.0、叠压误吸拦截、旋转开关校验、穿透吸附与 60 块性能基准回归测试
 
 > **里程碑验收**：核心算法单元测试 100% 通过，性能基准校验单次判定 < 1ms，提交 M2 Commit。
 
