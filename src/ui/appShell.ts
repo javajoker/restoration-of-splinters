@@ -82,6 +82,8 @@ export class AppShell {
   private userConfig: GameConfig;
   private activeScreen: ScreenId = 'home';
   private activeStageTab: DifficultyStage = 1;
+  private homeSearchQuery = '';
+  private homePageLimit = 40;
   private currentLevel: LevelDefinition | null = null;
   private lastVictory: VictoryPayload | null = null;
 
@@ -235,6 +237,15 @@ export class AppShell {
         <button type="button" class="stage-tab" data-stage="2">匠心修复</button>
         <button type="button" class="stage-tab" data-stage="3">传世孤品</button>
       </div>
+      <div class="level-search-bar">
+        <input
+          type="search"
+          class="level-search-input"
+          placeholder="搜索藏品/朝代，或输入关号(1-500)直达"
+          data-home-search
+        />
+        <button type="button" class="chip-btn" style="flex:0 0 auto;min-width:56px;" data-home-jump>直达</button>
+      </div>
       <div class="level-grid-wrap">
         <div class="level-grid" data-home-grid></div>
       </div>
@@ -247,10 +258,45 @@ export class AppShell {
     el.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.activeStageTab = Number(btn.dataset.stage) as DifficultyStage;
+        this.homePageLimit = 40;
         el.querySelectorAll('[data-stage]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         this.renderHomeGrid();
+        el.querySelector('.level-grid-wrap')?.scrollTo({ top: 0 });
       });
+    });
+
+    const searchInput = el.querySelector<HTMLInputElement>('[data-home-search]')!;
+    const tryJumpByNumber = () => {
+      const q = searchInput.value.trim();
+      const num = Number(q.replace(/^#|^no\.?/i, ''));
+      if (Number.isInteger(num) && num >= 1) {
+        const target = getAllLevels().find((l) => l.order === num);
+        if (target) {
+          void this.handleLevelCardClick(target);
+          return true;
+        }
+        this.showToast(`未找到第 ${num} 关`);
+        return true;
+      }
+      return false;
+    };
+
+    searchInput.addEventListener('input', () => {
+      this.homeSearchQuery = searchInput.value.trim().toLowerCase();
+      this.homePageLimit = 40;
+      this.renderHomeGrid();
+    });
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        tryJumpByNumber();
+      }
+    });
+    el.querySelector('[data-home-jump]')!.addEventListener('click', () => {
+      if (!tryJumpByNumber()) {
+        this.homeSearchQuery = searchInput.value.trim().toLowerCase();
+        this.renderHomeGrid();
+      }
     });
 
     this.appendSharedBottomNav(el, 'home');
@@ -778,9 +824,25 @@ export class AppShell {
     });
 
     const galleryById = new Map(this.galleryItems.map((g) => [g.levelId, g]));
-    const levels = allLevels.filter((l) => l.stage === this.activeStageTab);
+    const q = this.homeSearchQuery;
+    const filtered = q
+      ? allLevels.filter(
+          (l) =>
+            String(l.order).includes(q) ||
+            l.name.toLowerCase().includes(q) ||
+            l.era.toLowerCase().includes(q) ||
+            l.description.toLowerCase().includes(q)
+        )
+      : allLevels.filter((l) => l.stage === this.activeStageTab);
 
-    for (const level of levels) {
+    if (filtered.length === 0) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">未找到匹配的馆藏关卡，试试输入关号（1~${allLevels.length}）或朝代关键词。</div>`;
+      return;
+    }
+
+    const visible = filtered.slice(0, this.homePageLimit);
+    const frag = document.createDocumentFragment();
+    for (const level of visible) {
       const rec = galleryById.get(level.id);
       const thumbUrl = getLevelThumbUrl(level);
       const card = document.createElement('button');
@@ -801,8 +863,22 @@ export class AppShell {
         </div>
       `;
       card.addEventListener('click', () => void this.handleLevelCardClick(level));
-      grid.appendChild(card);
+      frag.appendChild(card);
     }
+
+    const remaining = filtered.length - visible.length;
+    if (remaining > 0) {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'load-more-btn';
+      moreBtn.textContent = `加载更多藏品（剩余 ${remaining} 关）`;
+      moreBtn.addEventListener('click', () => {
+        this.homePageLimit += 40;
+        this.renderHomeGrid();
+      });
+      frag.appendChild(moreBtn);
+    }
+    grid.appendChild(frag);
   }
 
   private async showScreen(screen: ScreenId, galleryTab?: GalleryTab): Promise<void> {

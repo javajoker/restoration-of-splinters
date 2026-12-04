@@ -39,6 +39,7 @@ export class GalleryView {
   readonly listEl: HTMLDivElement;
   readonly inspectorEl: HTMLDivElement;
   private activeTab: GalleryTab = 'all';
+  private pageLimit = 40;
   private cb: GalleryCallbacks;
   private levels: LevelDefinition[] = [];
   private galleryMap = new Map<string, GalleryItemRecord>();
@@ -119,9 +120,11 @@ export class GalleryView {
     this.listEl.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.activeTab = btn.dataset.tab as GalleryTab;
+        this.pageLimit = 40;
         this.listEl.querySelectorAll('[data-tab]').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         this.renderGrid();
+        this.listEl.querySelector('.level-grid-wrap')?.scrollTo({ top: 0 });
       });
     });
   }
@@ -310,12 +313,21 @@ export class GalleryView {
       return;
     }
 
-    const filteredLevels =
+    const filteredLevels = (
       this.activeTab === 'all'
-        ? this.levels
-        : this.levels.filter((l) => l.category === this.activeTab);
+        ? [...this.levels]
+        : this.levels.filter((l) => l.category === this.activeTab)
+    ).sort((a, b) => {
+      // 已解锁藏品置顶优先赏玩
+      const aUnlocked = this.galleryMap.has(a.id) ? 0 : 1;
+      const bUnlocked = this.galleryMap.has(b.id) ? 0 : 1;
+      return aUnlocked - bUnlocked || a.order - b.order;
+    });
 
-    for (const level of filteredLevels) {
+    const visibleLevels = filteredLevels.slice(0, this.pageLimit);
+    const frag = document.createDocumentFragment();
+
+    for (const level of visibleLevels) {
       const rec = this.galleryMap.get(level.id);
       const unlocked = Boolean(rec);
       const card = document.createElement('button');
@@ -356,8 +368,22 @@ export class GalleryView {
           this.cb.onReplayLevel(level);
         }
       });
-      grid.appendChild(card);
+      frag.appendChild(card);
     }
+
+    const remaining = filteredLevels.length - visibleLevels.length;
+    if (remaining > 0) {
+      const moreBtn = document.createElement('button');
+      moreBtn.type = 'button';
+      moreBtn.className = 'load-more-btn';
+      moreBtn.textContent = `加载更多珍品（剩余 ${remaining} 件）`;
+      moreBtn.addEventListener('click', () => {
+        this.pageLimit += 40;
+        this.renderGrid();
+      });
+      frag.appendChild(moreBtn);
+    }
+    grid.appendChild(frag);
   }
 
   async openInspector(target: InspectorTarget): Promise<void> {

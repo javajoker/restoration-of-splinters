@@ -161,6 +161,43 @@ body {
   padding: 12px 16px 8px;
 }
 
+.level-search-bar {
+  display: flex;
+  gap: 8px;
+  padding: 2px 16px 8px;
+}
+
+.level-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gold-dim);
+  background: rgba(18, 13, 10, 0.78);
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+.level-search-input::placeholder {
+  color: var(--text-sub);
+}
+
+.load-more-btn {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--gold-dim);
+  background: rgba(34, 26, 20, 0.82);
+  color: var(--gold-bright);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.load-more-btn:active {
+  transform: scale(0.98);
+}
+
 .stage-tab {
   flex: 1;
   padding: 8px 6px;
