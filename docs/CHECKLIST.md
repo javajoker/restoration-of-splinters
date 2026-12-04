@@ -1,0 +1,122 @@
+# 《碎境重构》研发任务跟踪清单（CHECKLIST）
+
+> **管理规范**：每完成一个里程碑或独立任务项，必须满足验收标准（通过类型检查/单元测试/验证）、勾选本清单状态，并执行一次规范的 Git Commit（遵循 `commit task completion` 流程）。  
+> **参考文档**：[PRD.md](file:///Users/dcjojo/project/ai/photo-game/docs/PRD.md) · [DESIGN.md](file:///Users/dcjojo/project/ai/photo-game/docs/DESIGN.md) · [TECH_SPEC.md](file:///Users/dcjojo/project/ai/photo-game/docs/TECH_SPEC.md)
+
+---
+
+## 总进度概览
+
+| 里程碑 | 模块名称 | 状态 | 说明 |
+| --- | --- | --- | --- |
+| **M0** | 项目文档与管理基线 | ✅ 已完成 | PRD / DESIGN / TECH_SPEC / CHECKLIST / README |
+| **M1** | 工程脚手架、配置中心与持久化基建 | ⬜ 待开始 | Vite + TS + PixiJS v8 + 配置中心 + IndexedDB |
+| **M2** | 核心几何破碎与修正吸附算法 | ⬜ 待开始 | Voronoi + 异形裁剪 + 修正共享边重合度 + 单测 |
+| **M3** | PixiJS 渲染管线、2.5D 瓷片与物理演出 | ⬜ 待开始 | 共享纹理 Mesh + 俯视下坠 + 15 关程序化艺术品 |
+| **M4** | 单手交互控制、辅助功能与对局闭环 | ⬜ 待开始 | 拖拽/可选旋转 + 穿透吸附 + 重整/提示 CD + 存档评星 |
+| **M5** | ASMR 程序化音效与触感引擎 | ⬜ 待开始 | Web Audio 合成 + 外部音频覆盖 + 震动降级 |
+| **M6** | 完整 UI 视图、珍宝阁与 UGC 私家印记 | ⬜ 待开始 | 三段 HUD + 300% 双态检视 + UGC + 长图海报 |
+| **M7** | 外部图像导入与打包发布 CLI 工具 | ⬜ 待开始 | `assets:import` + Alpha 轮廓追踪 + `release` 流水线 |
+| **M8** | 性能压测、全链路验证与发布验收 | ⬜ 待开始 | 60 FPS / Draw Call / 移动端适配 / 打包回归 |
+
+---
+
+## M0：项目文档与管理基线
+
+- [x] **M0-01** 完成原策划案深度审核与核心设计问题确认（修正吸附公式、旋转默认关闭可配置、俯视下坠视角、星级与 CD 配置项、资产导入工具方案）
+- [x] **M0-02** 输出产品需求规格说明书 [PRD.md](file:///Users/dcjojo/project/ai/photo-game/docs/PRD.md)
+- [x] **M0-03** 输出系统、视觉与交互设计文档 [DESIGN.md](file:///Users/dcjojo/project/ai/photo-game/docs/DESIGN.md)
+- [x] **M0-04** 输出技术架构与算法方案文档 [TECH_SPEC.md](file:///Users/dcjojo/project/ai/photo-game/docs/TECH_SPEC.md)
+- [x] **M0-05** 生成研发任务清单 [CHECKLIST.md](file:///Users/dcjojo/project/ai/photo-game/docs/CHECKLIST.md) 与 [README.md](file:///Users/dcjojo/project/ai/photo-game/README.md) 并完成基线 Git Commit
+
+---
+
+## M1：工程脚手架、配置中心与持久化基建
+
+- [ ] **M1-01** 初始化 `Vite + TypeScript + PixiJS v8 + Vitest` 工程配置（`package.json`、`tsconfig.json`、`vite.config.ts`、`index.html`、`.gitignore`），配置移动端 `viewport` 防缩放与安全区 CSS 基线
+- [ ] **M1-02** 实现核心可配置参数中心 `src/config/gameConfig.ts`：包含全量可调参数（默认 `allow_rotation: false`、`hint_cooldown_ms`、`tidy_cooldown_ms` 等）、边界钳制校验、订阅监听与一键重置
+- [ ] **M1-03** 实现平台适配层 `src/platform/types.ts` 与 `src/platform/webH5Adapter.ts`（Android 震动 + iOS 优雅降级、文件下载/Web Share 分享、预留激励视频接口）
+- [ ] **M1-04** 实现 `IndexedDB` 本地存储层 `src/storage/db.ts`（`settings` / `saves` / `gallery` / `ugc_works` 四表及无痕模式内存降级），并编写单元测试验证读写与容错
+
+> **里程碑验收**：`npm run typecheck`、`npm run test`、`npm run build` 全部通过后提交 M1 Commit。
+
+---
+
+## M2：核心几何破碎与修正吸附算法
+
+- [ ] **M2-01** 实现偏心应力源动态 Voronoi 破碎器 `src/core/geometry/voronoiShatter.ts`：支持种子生成、Lloyd 轻度松弛、异形多边形布尔裁剪及最小面积碎渣自动合并
+- [ ] **M2-02** 实现拓扑邻接图与共享断裂边提取器 `src/core/geometry/topologyGraph.ts`：精确构建无向邻接矩阵与共享线段表
+- [ ] **M2-03** 实现外延感应虚线框多边形法线扩充工具 `src/core/geometry/polygonOffset.ts`（含合并后凹多边形轮廓外扩）
+- [ ] **M2-04** 实现两级碰撞与修正吸附判定器 `src/core/geometry/snapDetector.ts`：AABB 粗筛 + 逻辑邻接校验 + 可选旋转角度容差 + 共享边感应带重合度公式 + 防叠压校验（单次判定 < 1ms）
+- [ ] **M2-05** 实现复合刚体管理器 `src/core/gameplay/compositeManager.ts`：支持坐标对齐、刚体组合并、开放边转永久金缮接缝、轮廓重算与链式吸附（Chain Snap）
+- [ ] **M2-06** 编写 `tests/geometry.test.ts` 与 `tests/snap.test.ts`：覆盖矩形/异形裁剪、微渣合并、正确位姿重合度 = 1.0、叠压误吸拦截、旋转开关校验、穿透吸附与链式融合回归测试
+
+> **里程碑验收**：核心算法单元测试 100% 通过，性能基准校验单次判定 < 1ms，提交 M2 Commit。
+
+---
+
+## M3：PixiJS v8 渲染管线、2.5D 瓷片与物理演出
+
+- [ ] **M3-01** 实现 PixiJS v8 分层舞台与 9:16 响应式中央操作台视口管理 `src/core/rendering/stageRenderer.ts`（支持窗口尺寸变化与高 DPR 清晰度控制）
+- [ ] **M3-02** 实现共享纹理 Polygon Mesh 构建器 `src/core/rendering/fragmentMeshBuilder.ts`：使用 `earcut` 三角化与 UV 映射，支持 2.5D 瓷器胎土断面厚度层与边缘微高光，控制画布 Draw Call ≤ 10
+- [ ] **M3-03** 实现俯视伪 3D 下坠动画 `src/core/physics/dropAnimation.ts`（1.6s 亮相 → 重力下坠缩放与投影收紧 → 触地屏震）与台面散射滑移物理 `src/core/physics/scatterPhysics.ts`（3 种台面弹性/阻尼 + 安全边界防丢反弹）
+- [ ] **M3-04** 实现外延呼吸虚线框渲染 `src/core/rendering/haloRenderer.ts`（含接近邻居时暖金渐变反馈）与金缮流光/永久金缝/粒子特效系统 `src/core/rendering/kintsugiVfx.ts`
+- [ ] **M3-05** 实现内置 15 个精选关卡元数据 `src/config/builtinLevels.ts`、统一关卡注册表 `src/config/levelRegistry.ts` 及程序化艺术品与 3 款台面纹理生成器 `src/core/rendering/proceduralArt.ts`
+
+> **里程碑验收**：在浏览器运行可完整观看 15 关的展品亮相、俯视下坠、Voronoi 异形破碎弹射与 2.5D 瓷片静态呈现，提交 M3 Commit。
+
+---
+
+## M4：单手交互控制、辅助功能与对局闭环
+
+- [ ] **M4-01** 实现单指触控状态机与碎片交互控制：支持按压 ≥ `long_press_duration` 或拖动 > 5px 进入浮起选中态（1.05× + 柔影 + 置顶 + 虚线框）、操作台安全边界钳制；支持开启旋转时轻点顺时针旋转 `rotation_step_deg`（45°）与底部辅助旋转按钮
+- [ ] **M4-02** 接入实时拖拽两级吸附判定（含非可见层穿透抽离底层逻辑邻居）与 `lerp_snap_duration`（120ms）Ease-Out 平滑归位、金缮融合及链式吸附演出
+- [ ] **M4-03** 实现【重整桌面】辅助器 `src/core/gameplay/tidyAssistant.ts`：计算底层遮挡率 ≥ 40% 碎片并弧线散排至边缘空位，接入可配置 `tidy_cooldown_ms`
+- [ ] **M4-04** 实现【金石观微】提示辅助器 `src/core/gameplay/hintAssistant.ts`：检索并置顶高亮一对邻接碎片共享边缘 3 秒，接入可配置 `hint_cooldown_ms`（支持 0 关闭冷却）及激励视频回调钩子
+- [ ] **M4-05** 实现单局核心会话控制器 `src/core/gameplay/gameSession.ts`：融合进度 `k/(N-1)` 统计、关键节点自动存档至 IndexedDB 与断线续玩恢复、1~3 星评定公式、连通分量归 1 触发通关拉镜流金封存
+- [ ] **M4-06** 编写评星公式、CD 冷却机制与存档序列化恢复单元测试 `tests/session.test.ts`
+
+> **里程碑验收**：可完成从开局摔碎 → 拖拽/穿透吸附/重整/提示/存档续玩 → 完整通关评星的端到端闭环，提交 M4 Commit。
+
+---
+
+## M5：ASMR 程序化音效与触感引擎
+
+- [ ] **M5-01** 实现 `src/audio/soundEngine.ts` Web Audio API 程序化声学合成器：覆盖坠落撞击+瓷片脆裂、按压轻摩擦、旋转轻拨、玉石咬合“叮”、整理微风滑移、编钟提示音、五声音阶古筝/大提琴通关和弦
+- [ ] **M5-02** 支持移动端首次交互自动解锁 `AudioContext`，支持读取外部资产清单中的自定义音频文件热覆盖程序化默认音效
+- [ ] **M5-03** 将音效与平台震动反馈（40ms 撞击 / 15ms 选中 / 10+10ms 吸附 / 150ms 通关波浪震）完整绑定至对局与 UI 事件，验证静音/关震设置即时生效
+
+> **里程碑验收**：全交互节点具备清晰层次的拟真音效与震动反馈，无音频爆音或未解锁报错，提交 M5 Commit。
+
+---
+
+## M6：完整 UI 视图、珍宝阁与 UGC【私家印记】
+
+- [ ] **M6-01** 实现东方金缮视觉样式 `src/ui/styles.css` 与单页视图控制器 `src/ui/appShell.ts`（禁用移动端橡皮筋滚动、长按菜单与双击放大）
+- [ ] **M6-02** 实现主界面与分阶段选关页 `src/ui/homeView.ts`（阶段一/二/三/私家印记分栏、总修复进度、未完成关卡续玩入口）
+- [ ] **M6-03** 实现局内三段式 HUD `src/ui/playHud.ts`（顶部 8% 关名+环形进度+设置、底部 12% 重整/提示带 CD 遮罩/珍宝阁、旋转模式浮标）与通关结算弹窗 `src/ui/settlementModal.ts`
+- [ ] **M6-04** 实现设置与策划参数调优弹窗 `src/ui/settingsModal.ts`（音效/震动/画质/桌面材质热切换/**碎片旋转开关**/可折叠全量参数实时调优含 CD 配置）
+- [ ] **M6-05** 实现珍宝阁与多维检视器 `src/ui/galleryView.ts`：分类陈列、全屏无 UI 切换、双指/滚轮 100%~300% 缩放平移、“无瑕原貌 ↔ 金缮裂纹”渐变切换、“重新摔碎”重玩（通关后更新最新裂纹与最佳记录）
+- [ ] **M6-06** 实现 UGC 本地相册处理器 `src/ugc/imageProcessor.ts`、创作弹窗 `src/ui/ugcModal.ts`（安全下采样 ≤1920×1080、12/24/48 片 + 旋转 + 台面自选）与【私家印记】管理（预览/重玩/删除）
+- [ ] **M6-07** 实现离屏 Canvas 金缮长图海报生成器 `src/ugc/posterGenerator.ts`（1080×1620 排版、金缮裂纹叠加、朱砂印章与耗时星级水印）并接入下载/系统分享
+
+> **里程碑验收**：全部视图流转顺畅，移动端 9:16 与 PC 端响应式美观无溢出，UGC 与海报分享实测可用，提交 M6 Commit。
+
+---
+
+## M7：外部图像导入与打包发布 CLI 工具
+
+- [ ] **M7-01** 实现 Alpha 通道自动轮廓追踪模块 `tools/silhouette-extractor.ts`（Marching Squares 边界追踪 + Ramer-Douglas-Peucker 顶点简化，输出归一化 `[0,1]` 多边形）
+- [ ] **M7-02** 实现外部资产导入 CLI `tools/import-assets.ts`（`npm run assets:import`）：支持 `--input` / `--max-size` / `--format` / `--clean` / `--dry-run`，自动压缩图片、识别透明 2.5D 器物轮廓、支持 `manifest.json` 追加或覆写关卡，并支持台面与音频覆盖，自动生成 `src/config/importedLevels.generated.json`
+- [ ] **M7-03** 创建 `assets-import/README.md` 与 `assets-import/manifest.example.json` 使用模板，配置 `npm run release` 一键导入+校验+打包脚本
+- [ ] **M7-04** 编写导入工具与轮廓追踪单元测试 `tests/import-assets.test.ts`（含矩形图与透明异形图端到端导入验证）
+
+> **里程碑验收**：通过测试图片实际跑通 `npm run assets:import` → 游戏中加载外部真图与异形碎片 → `npm run release` 产出可用发行包，提交 M7 Commit。
+
+---
+
+## M8：性能压测、全链路验证与发布验收
+
+- [ ] **M8-01** 验证 54~60 块碎片满载场景：检查 Draw Call（≤ 10）、帧率稳定性、内存占用与单帧吸附检测耗时（< 1ms）
+- [ ] **M8-02** 端到端全流程浏览器实测验收（选关 → 坠落破碎 → 拖拽/穿透吸附/旋转开关 → 重整/提示 CD → 中途退出存档恢复 → 结算评星 → 珍宝阁 300% 双态检视/重摔 → UGC 导入与海报导出）
+- [ ] **M8-03** 修复实测发现的边界缺陷，同步更新项目文档与本 CHECKLIST 状态，完成最终发布 Commit
