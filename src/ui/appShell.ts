@@ -1,0 +1,728 @@
+import { asmrAudio } from '../audio/asmrAudio';
+import type { DifficultyStage, LevelDefinition } from '../config/builtinLevels';
+import {
+  loadGameConfig,
+  resetGameConfig,
+  resolveGameConfig,
+  saveGameConfig,
+  type GameConfig,
+} from '../config/gameConfig';
+import { getAllLevels, getLevelById, getNextLevel } from '../config/levelRegistry';
+import {
+  LevelController,
+  type HudSnapshot,
+  type VictoryPayload,
+} from '../core/gameplay/levelController';
+import { webPlatform } from '../platform/webAdapter';
+import { PixiGameStage } from '../render/pixiStage';
+import {
+  storage,
+  type GalleryItemRecord,
+  type SaveProgressRecord,
+  type UgcWorkRecord,
+} from '../storage/db';
+import { generateKintsugiPoster } from '../ugc/posterGenerator';
+import { GalleryView, type GalleryTab } from './galleryView';
+import {
+  ResumeConfirmModal,
+  SettingsModal,
+  SettlementModal,
+  UgcCreateModal,
+  type UgcCreatePayload,
+} from './modals';
+import { getLevelThumbUrl, revokeUgcUrls } from './thumbCache';
+
+type ScreenId = 'home' | 'play' | 'gallery';
+
+function ugcWorkToLevel(work: UgcWorkRecord): LevelDefinition {
+  return {
+    id: work.ugcId,
+    order: 999,
+    name: work.name,
+    era: '私家印记 · 自定义藏品',
+    description: `来自本地相册的独家藏品，共 ${work.fragmentCount} 片碎境。`,
+    category: 'ugc',
+    stage: work.fragmentCount <= 12 ? 1 : work.fragmentCount <= 24 ? 2 : 3,
+    is25D: work.imageBlob.type === 'image/png',
+    defaultTable: work.tableMaterial,
+    fragmentCount: work.fragmentCount,
+    configOverride: {
+      allow_rotation: work.allowRotation,
+      table_material: work.tableMaterial,
+      halo_expand_range: work.fragmentCount <= 12 ? 18 : work.fragmentCount <= 24 ? 15 : 11,
+      snap_overlap_threshold: work.fragmentCount <= 12 ? 0.62 : work.fragmentCount <= 24 ? 0.7 : 0.74,
+    },
+    source: {
+      type: 'ugc',
+      ugcId: work.ugcId,
+      imageBlob: work.imageBlob,
+      width: work.width,
+      height: work.height,
+    },
+  };
+}
+
+export class AppShell {
+  private readonly root: HTMLElement;
+  private readonly frame: HTMLDivElement;
+  private readonly toastEl: HTMLDivElement;
+
+  private readonly homeScreen: HTMLDivElement;
+  private readonly playScreen: HTMLDivElement;
+  private readonly galleryView: GalleryView;
+
+  private readonly settingsModal: SettingsModal;
+  private readonly settlementModal: SettlementModal;
+  private readonly ugcModal: UgcCreateModal;
+  private readonly resumeModal: ResumeConfirmModal;
+
+  private stage: PixiGameStage | null = null;
+  private controller: LevelController | null = null;
+
+  private userConfig: GameConfig;
+  private activeScreen: ScreenId = 'home';
+  private activeStageTab: DifficultyStage = 1;
+  private currentLevel: LevelDefinition | null = null;
+  private lastVictory: VictoryPayload | null = null;
+
+  private galleryItems: GalleryItemRecord[] = [];
+  private ugcWorks: UgcWorkRecord[] = [];
+  private latestSave: SaveProgressRecord | undefined;
+  private toastTimer: number | null = null;
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+    this.userConfig = loadGameConfig();
+    asmrAudio.setEnabled(this.userConfig.sound_enabled);
+    webPlatform.setHapticEnabled(this.userConfig.haptic_enabled);
+
+    this.frame = document.createElement('div');
+    this.frame.className = 'phone-frame';
+
+    this.toastEl = document.createElement('div');
+    this.toastEl.className = 'toast';
+    this.toastEl.setAttribute('role', 'status');
+    this.toastEl.setAttribute('aria-live', 'polite');
+
+    this.homeScreen = this.createHomeScreen();
+    this.playScreen = this.createPlayScreen();
+    this.galleryView = new GalleryView({
+      onReplayLevel: (lvl) => void this.launchLevel(lvl, true),
+      onReplayUgc: (work) => void this.launchLevel(ugcWorkToLevel(work), true),
+      onDeleteUgc: async (ugcId) => {
+        await storage.deleteUgcWork(ugcId);
+        revokeUgcUrls(ugcId);
+        this.showToast('已从私家印记移除');
+        await this.refreshDataAndViews();
+      },
+      onSharePoster: async (target, canvas, showKintsugi) => {
+        await this.sharePosterFromCanvas({
+          title: target.title,
+          era: target.era,
+          stars: target.stars,
+          timeSec: target.bestTimeSec,
+          fragmentCount: target.fragmentCount,
+          artworkCanvas: canvas,
+          cracks: target.cracks,
+          cracksDisplayWidth: target.cracksDisplayWidth,
+          cracksDisplayHeight: target.cracksDisplayHeight,
+          showKintsugi,
+        });
+      },
+      onOpenUgcCreate: () => this.ugcModal.open(this.userConfig),
+    });
+
+    this.settingsModal = new SettingsModal({
+      onConfigChange: (patch) => void this.handleConfigPatch(patch),
+      onResetDefaults: () => {
+        this.userConfig = resetGameConfig();
+        asmrAudio.setEnabled(this.userConfig.sound_enabled);
+        webPlatform.setHapticEnabled(this.userConfig.haptic_enabled);
+        if (this.controller && this.currentLevel) {
+          const effective = this.resolveEffectiveConfig(this.currentLevel);
+          void this.controller.applyLiveConfig(effective);
+        }
+        this.showToast('已恢复默认配置');
+        return this.userConfig;
+      },
+      onRestartLevel: () => {
+        if (this.currentLevel) {
+          void this.launchLevel(this.currentLevel, true);
+        }
+      },
+      onSaveAndExitHome: () => {
+        this.saveCurrentSessionNow();
+        this.controller?.cleanupCurrentSession();
+        void this.showScreen('home');
+      },
+    });
+
+    this.settlementModal = new SettlementModal({
+      onNextLevel: () => {
+        if (!this.currentLevel) return;
+        const next = getNextLevel(this.currentLevel.id);
+        if (next) void this.launchLevel(next, false);
+      },
+      onOpenGallery: () => {
+        const isUgc = this.currentLevel?.category === 'ugc';
+        this.controller?.cleanupCurrentSession();
+        void this.showScreen('gallery', isUgc ? 'ugc' : 'all');
+      },
+      onSharePoster: () => {
+        if (!this.lastVictory) return;
+        void this.sharePosterFromCanvas({
+          title: this.lastVictory.level.name,
+          era: this.lastVictory.level.era,
+          stars: this.lastVictory.stars,
+          timeSec: this.lastVictory.elapsedSec,
+          fragmentCount: this.lastVictory.level.fragmentCount,
+          artworkCanvas: this.lastVictory.artworkCanvas,
+          cracks: this.lastVictory.cracks,
+          cracksDisplayWidth: this.lastVictory.displayWidth,
+          cracksDisplayHeight: this.lastVictory.displayHeight,
+          showKintsugi: this.userConfig.kintsugi_effect,
+        });
+      },
+      onReplay: () => {
+        if (this.currentLevel) void this.launchLevel(this.currentLevel, true);
+      },
+    });
+
+    this.ugcModal = new UgcCreateModal((payload) => void this.handleCreateUgc(payload));
+    this.resumeModal = new ResumeConfirmModal();
+
+    this.frame.append(
+      this.homeScreen,
+      this.playScreen,
+      this.galleryView.listEl,
+      this.galleryView.inspectorEl,
+      this.toastEl,
+      this.settingsModal.el,
+      this.settlementModal.el,
+      this.ugcModal.el,
+      this.resumeModal.el
+    );
+
+    this.root.innerHTML = '';
+    this.root.appendChild(this.frame);
+
+    // 切后台自动存档
+    webPlatform.onHide(() => this.saveCurrentSessionNow());
+
+    // 底部导航同步放入珍宝阁页
+    this.appendSharedBottomNav(this.galleryView.listEl, 'gallery');
+  }
+
+  async start(): Promise<void> {
+    await this.refreshDataAndViews();
+    await this.showScreen('home');
+  }
+
+  private createHomeScreen(): HTMLDivElement {
+    const el = document.createElement('div');
+    el.className = 'screen';
+    el.innerHTML = `
+      <div class="home-header">
+        <div>
+          <h1 class="brand-title">碎 境 重 构</h1>
+          <p class="brand-sub">RESTORATION OF SPLINTERS</p>
+        </div>
+        <button type="button" class="icon-btn" data-home-settings aria-label="设置">⚙</button>
+      </div>
+      <div data-resume-slot></div>
+      <div class="stage-tabs" role="tablist">
+        <button type="button" class="stage-tab active" data-stage="1">初试身手</button>
+        <button type="button" class="stage-tab" data-stage="2">匠心修复</button>
+        <button type="button" class="stage-tab" data-stage="3">传世孤品</button>
+      </div>
+      <div class="level-grid-wrap">
+        <div class="level-grid" data-home-grid></div>
+      </div>
+    `;
+
+    el.querySelector('[data-home-settings]')!.addEventListener('click', () => {
+      this.settingsModal.open(this.userConfig, false);
+    });
+
+    el.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeStageTab = Number(btn.dataset.stage) as DifficultyStage;
+        el.querySelectorAll('[data-stage]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.renderHomeGrid();
+      });
+    });
+
+    this.appendSharedBottomNav(el, 'home');
+    return el;
+  }
+
+  private appendSharedBottomNav(container: HTMLElement, active: 'home' | 'gallery'): void {
+    const nav = document.createElement('nav');
+    nav.className = 'home-nav';
+    nav.innerHTML = `
+      <button type="button" class="nav-btn ${active === 'home' ? 'active' : ''}" data-nav="home">
+        <span class="nav-btn-icon">🏺</span>
+        <span>修复闯关</span>
+      </button>
+      <button type="button" class="nav-btn" data-nav="ugc">
+        <span class="nav-btn-icon">🖼</span>
+        <span>自选摔碎</span>
+      </button>
+      <button type="button" class="nav-btn ${active === 'gallery' ? 'active' : ''}" data-nav="gallery">
+        <span class="nav-btn-icon">✦</span>
+        <span>珍宝阁</span>
+      </button>
+    `;
+    nav.querySelector('[data-nav="home"]')!.addEventListener('click', () => void this.showScreen('home'));
+    nav.querySelector('[data-nav="ugc"]')!.addEventListener('click', () => this.ugcModal.open(this.userConfig));
+    nav.querySelector('[data-nav="gallery"]')!.addEventListener('click', () => void this.showScreen('gallery'));
+    container.appendChild(nav);
+  }
+
+  private createPlayScreen(): HTMLDivElement {
+    const el = document.createElement('div');
+    el.className = 'screen play-screen';
+    const r = 8.5;
+    const circ = (2 * Math.PI * r).toFixed(2);
+    el.innerHTML = `
+      <header class="play-topbar">
+        <div class="play-title-wrap">
+          <button type="button" class="icon-btn" style="width:32px;height:32px;font-size:15px;" data-play-back aria-label="返回">←</button>
+          <div class="play-level-title" data-play-title>载入中...</div>
+        </div>
+        <div class="progress-pill">
+          <svg class="progress-ring" viewBox="0 0 22 22">
+            <circle class="progress-ring-bg" cx="11" cy="11" r="${r}"></circle>
+            <circle class="progress-ring-fg" cx="11" cy="11" r="${r}" stroke-dasharray="${circ}" stroke-dashoffset="${circ}" data-ring-fg></circle>
+          </svg>
+          <span data-progress-text>0/0 已融合</span>
+        </div>
+        <button type="button" class="icon-btn" style="width:34px;height:34px;" data-play-settings aria-label="设置与暂停">⚙</button>
+      </header>
+
+      <main class="play-stage-wrap">
+        <div class="stage-canvas-host" data-stage-host></div>
+        <button type="button" class="floating-rotate-btn" data-rotate-btn>↻ 旋转 45°</button>
+      </main>
+
+      <footer class="play-bottombar">
+        <button type="button" class="assist-btn" data-btn-tidy>
+          <span>重整桌面</span>
+          <span class="assist-btn-cd" data-tidy-sub>防遮挡散开</span>
+        </button>
+        <button type="button" class="assist-btn primary" data-btn-hint>
+          <span>✦ 金石观微</span>
+          <span class="assist-btn-cd" data-hint-sub>提示匹配边缘</span>
+        </button>
+        <button type="button" class="assist-btn" data-btn-gallery>
+          <span>珍宝阁</span>
+          <span class="assist-btn-cd">保存并赏玩</span>
+        </button>
+      </footer>
+    `;
+
+    el.querySelector('[data-play-back]')!.addEventListener('click', () => {
+      this.saveCurrentSessionNow();
+      this.controller?.cleanupCurrentSession();
+      void this.showScreen('home');
+    });
+
+    el.querySelector('[data-play-settings]')!.addEventListener('click', () => {
+      this.controller?.setPaused(true);
+      this.settingsModal.open(this.userConfig, true);
+    });
+
+    el.querySelector('[data-rotate-btn]')!.addEventListener('click', () => {
+      this.controller?.rotateLastTouchedGroup();
+    });
+
+    el.querySelector('[data-btn-tidy]')!.addEventListener('click', () => {
+      const ok = this.controller?.triggerTidy();
+      if (!ok) {
+        this.showToast('当前碎片已清晰排布或冷却中');
+      }
+    });
+
+    el.querySelector('[data-btn-hint]')!.addEventListener('click', async () => {
+      const ok = await this.controller?.triggerHint();
+      if (!ok) {
+        this.showToast('金石观微正在蓄力冷却中');
+      }
+    });
+
+    el.querySelector('[data-btn-gallery]')!.addEventListener('click', () => {
+      this.saveCurrentSessionNow();
+      this.controller?.cleanupCurrentSession();
+      void this.showScreen('gallery');
+    });
+
+    return el;
+  }
+
+  private async ensureStageInitialized(): Promise<void> {
+    if (this.stage && this.controller) return;
+    const host = this.playScreen.querySelector<HTMLElement>('[data-stage-host]')!;
+    this.stage = new PixiGameStage();
+    await this.stage.init(host, this.userConfig.table_material, this.userConfig.quality_mode);
+    this.controller = new LevelController(this.stage, webPlatform, this.userConfig, asmrAudio);
+    this.controller.setCallbacks({
+      onHudUpdate: (snap) => this.updatePlayHud(snap),
+      onAutoSave: (record) => {
+        void storage.saveProgress(record).then((res) => {
+          if (!res.ok && res.message) {
+            this.showToast(res.message);
+          }
+        });
+      },
+      onVictory: (payload) => void this.handleVictory(payload),
+    });
+
+    // 关闭设置弹窗后恢复对局计时
+    this.settingsModal.el.addEventListener('close', () => {
+      if (this.activeScreen === 'play') {
+        this.controller?.setPaused(false);
+      }
+    });
+  }
+
+  private resolveEffectiveConfig(level: LevelDefinition): GameConfig {
+    // 关卡级 halo/threshold 作为关卡特性，但用户的旋转开关、CD、音效、震动、金缮开关始终生效
+    return resolveGameConfig(
+      {
+        ...(level.configOverride ?? {}),
+        table_material: level.defaultTable,
+      },
+      {
+        ...this.userConfig,
+        // 除非是 UGC 自定义，否则沿用关卡建议碎片数与感应框宽度，同时尊重用户在调优中修改的 CD 与旋转开关
+        halo_expand_range:
+          this.userConfig.halo_expand_range !== 15
+            ? this.userConfig.halo_expand_range
+            : (level.configOverride?.halo_expand_range ?? this.userConfig.halo_expand_range),
+        snap_overlap_threshold:
+          this.userConfig.snap_overlap_threshold !== 0.7
+            ? this.userConfig.snap_overlap_threshold
+            : (level.configOverride?.snap_overlap_threshold ?? this.userConfig.snap_overlap_threshold),
+        allow_rotation:
+          level.category === 'ugc'
+            ? (level.configOverride?.allow_rotation ?? this.userConfig.allow_rotation)
+            : this.userConfig.allow_rotation,
+      }
+    );
+  }
+
+  private async handleLevelCardClick(level: LevelDefinition): Promise<void> {
+    const saved = await storage.getProgress(level.id);
+    if (saved && saved.groups.length > 1) {
+      const merged = saved.fragments.length - saved.groups.length;
+      const total = Math.max(1, saved.fragments.length - 1);
+      this.resumeModal.open(level.name, `已融合 ${merged}/${total}，耗时 ${saved.elapsedSec} 秒`, (mode) => {
+        if (mode === 'resume') {
+          void this.launchLevel(level, false, saved);
+        } else {
+          void this.launchLevel(level, true);
+        }
+      });
+    } else {
+      await this.launchLevel(level, true);
+    }
+  }
+
+  private async launchLevel(
+    level: LevelDefinition,
+    forceFresh: boolean,
+    explicitSave?: SaveProgressRecord
+  ): Promise<void> {
+    this.currentLevel = level;
+    this.lastVictory = null;
+    this.playScreen.classList.remove('hud-hidden');
+
+    await this.showScreen('play');
+    await this.ensureStageInitialized();
+
+    if (forceFresh) {
+      await storage.deleteProgress(level.id);
+    }
+
+    const effectiveConfig = this.resolveEffectiveConfig(level);
+    const titlePrefix = level.category === 'ugc' ? '私家 · ' : `No.${String(level.order).padStart(3, '0')} `;
+    this.playScreen.querySelector('[data-play-title]')!.textContent = `${titlePrefix}${level.name}`;
+
+    try {
+      await this.controller!.startLevel(level, effectiveConfig, forceFresh ? undefined : explicitSave);
+    } catch (err) {
+      this.showToast(err instanceof Error ? err.message : '关卡加载失败');
+      await this.showScreen('home');
+    }
+  }
+
+  private updatePlayHud(snap: HudSnapshot): void {
+    const isVictoryAnim = snap.phase === 'victory_anim' || snap.phase === 'cleared';
+    this.playScreen.classList.toggle('hud-hidden', isVictoryAnim);
+
+    const progressText = this.playScreen.querySelector('[data-progress-text]')!;
+    progressText.textContent = `${snap.mergedCount}/${snap.totalMergesRequired} 已融合`;
+
+    const ring = this.playScreen.querySelector<SVGCircleElement>('[data-ring-fg]')!;
+    const circ = 2 * Math.PI * 8.5;
+    const ratio = snap.totalMergesRequired > 0 ? snap.mergedCount / snap.totalMergesRequired : 0;
+    ring.style.strokeDashoffset = String((circ * (1 - ratio)).toFixed(2));
+
+    // 旋转辅助按钮仅在开启旋转且处于拼图态时展示
+    const rotBtn = this.playScreen.querySelector<HTMLButtonElement>('[data-rotate-btn]')!;
+    rotBtn.classList.toggle('visible', snap.allowRotation && snap.hasActiveTargetForRotate);
+    rotBtn.textContent = `↻ 旋转 ${this.userConfig.rotation_step_deg}°`;
+
+    // 【重整桌面】按钮状态与 CD
+    const tidyBtn = this.playScreen.querySelector<HTMLButtonElement>('[data-btn-tidy]')!;
+    const tidySub = this.playScreen.querySelector<HTMLElement>('[data-tidy-sub]')!;
+    const tidyLocked = snap.phase !== 'assembling' || snap.tidyCooldownRemaining > 0.05;
+    tidyBtn.disabled = tidyLocked;
+    tidySub.textContent =
+      snap.tidyCooldownRemaining > 0.05
+        ? `冷却 ${Math.ceil(snap.tidyCooldownRemaining)}s`
+        : '防遮挡散开';
+
+    // 【金石观微】按钮状态与可配置 CD
+    const hintBtn = this.playScreen.querySelector<HTMLButtonElement>('[data-btn-hint]')!;
+    const hintSub = this.playScreen.querySelector<HTMLElement>('[data-hint-sub]')!;
+    const hintLocked = snap.phase !== 'assembling' || snap.hintCooldownRemaining > 0.05;
+    hintBtn.disabled = hintLocked;
+    hintSub.textContent =
+      snap.hintCooldownRemaining > 0.05
+        ? `蓄力 ${Math.ceil(snap.hintCooldownRemaining)}s`
+        : snap.hintCooldownTotal === 0
+          ? '无冷却可用'
+          : '提示匹配边缘';
+  }
+
+  private async handleVictory(payload: VictoryPayload): Promise<void> {
+    this.lastVictory = payload;
+    await storage.deleteProgress(payload.level.id);
+
+    if (payload.level.category === 'ugc') {
+      const work = await storage.getUgcWork(payload.level.id);
+      if (work) {
+        work.cleared = true;
+        work.bestStars = Math.max(work.bestStars ?? 1, payload.stars) as 1 | 2 | 3;
+        work.bestTimeSec =
+          work.bestTimeSec !== undefined ? Math.min(work.bestTimeSec, payload.elapsedSec) : payload.elapsedSec;
+        work.bestMoves =
+          work.bestMoves !== undefined ? Math.min(work.bestMoves, payload.moveCount) : payload.moveCount;
+        work.latestCracks = payload.cracks;
+        work.latestDisplayWidth = payload.displayWidth;
+        work.latestDisplayHeight = payload.displayHeight;
+        work.updatedAt = Date.now();
+        await storage.saveUgcWork(work);
+      }
+    } else {
+      await storage.upsertGalleryItem(payload.level.id, {
+        stars: payload.stars,
+        timeSec: payload.elapsedSec,
+        moves: payload.moveCount,
+        cracks: payload.cracks,
+        displayWidth: payload.displayWidth,
+        displayHeight: payload.displayHeight,
+      });
+    }
+
+    await this.refreshDataAndViews();
+    const hasNext = payload.level.category !== 'ugc' && Boolean(getNextLevel(payload.level.id));
+    this.settlementModal.open(payload, hasNext);
+  }
+
+  private async handleCreateUgc(payload: UgcCreatePayload): Promise<void> {
+    const now = Date.now();
+    const record: UgcWorkRecord = {
+      ugcId: `ugc-${now}`,
+      name: payload.name,
+      fragmentCount: payload.fragmentCount,
+      allowRotation: payload.allowRotation,
+      tableMaterial: payload.tableMaterial,
+      imageBlob: payload.processed.imageBlob,
+      thumbBlob: payload.processed.thumbBlob,
+      width: payload.processed.width,
+      height: payload.processed.height,
+      cleared: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const res = await storage.saveUgcWork(record);
+    if (!res.ok) {
+      this.showToast(res.message ?? '保存自选作品失败');
+      return;
+    }
+    await this.refreshDataAndViews();
+    await this.launchLevel(ugcWorkToLevel(record), true);
+  }
+
+  private async handleConfigPatch(patch: Partial<GameConfig>): Promise<void> {
+    const rotChanged =
+      patch.allow_rotation !== undefined && patch.allow_rotation !== this.userConfig.allow_rotation;
+    this.userConfig = saveGameConfig(patch);
+    asmrAudio.setEnabled(this.userConfig.sound_enabled);
+    webPlatform.setHapticEnabled(this.userConfig.haptic_enabled);
+
+    if (this.controller && this.activeScreen === 'play' && this.currentLevel) {
+      const effective = resolveGameConfig(this.userConfig, {
+        ...(patch.table_material ? { table_material: patch.table_material } : {}),
+      });
+      await this.controller.applyLiveConfig(effective);
+      if (rotChanged) {
+        this.showToast(
+          this.userConfig.allow_rotation
+            ? '已开启碎片旋转（轻点可顺时针旋转 45°，重摔后生成随机偏角）'
+            : '已关闭碎片旋转'
+        );
+      }
+    }
+  }
+
+  private saveCurrentSessionNow(): void {
+    if (this.activeScreen !== 'play' || !this.controller) return;
+    const snap = this.controller.buildSaveSnapshot();
+    if (snap) {
+      void storage.saveProgress(snap);
+    }
+  }
+
+  private async sharePosterFromCanvas(args: {
+    title: string;
+    era: string;
+    stars: 1 | 2 | 3;
+    timeSec: number;
+    fragmentCount: number;
+    artworkCanvas: HTMLCanvasElement;
+    cracks: { ax: number; ay: number; bx: number; by: number }[];
+    cracksDisplayWidth: number;
+    cracksDisplayHeight: number;
+    showKintsugi: boolean;
+  }): Promise<void> {
+    this.showToast('正在装裱金缮典藏长图...');
+    try {
+      const blob = await generateKintsugiPoster({
+        title: args.title,
+        era: args.era,
+        stars: args.stars,
+        timeSec: args.timeSec,
+        fragmentCount: args.fragmentCount,
+        artworkSource: args.artworkCanvas,
+        cracks: args.cracks,
+        cracksDisplayWidth: args.cracksDisplayWidth,
+        cracksDisplayHeight: args.cracksDisplayHeight,
+        showKintsugi: args.showKintsugi,
+      });
+      const outcome = await webPlatform.shareImage(
+        blob,
+        args.title,
+        `碎境重构-${args.title}.png`
+      );
+      this.showToast(outcome === 'shared' ? '已调起系统分享' : '金缮长图已保存至本地');
+    } catch {
+      this.showToast('海报生成失败，请重试');
+    }
+  }
+
+  private async refreshDataAndViews(): Promise<void> {
+    const [gallery, ugc, latest] = await Promise.all([
+      storage.getAllGalleryItems(),
+      storage.getAllUgcWorks(),
+      storage.getLatestProgress(),
+    ]);
+    this.galleryItems = gallery;
+    this.ugcWorks = ugc;
+    this.latestSave = latest;
+    this.renderHomeBanner();
+    this.renderHomeGrid();
+    this.galleryView.updateData(getAllLevels(), this.galleryItems, this.ugcWorks);
+  }
+
+  private renderHomeBanner(): void {
+    const slot = this.homeScreen.querySelector<HTMLElement>('[data-resume-slot]')!;
+    slot.innerHTML = '';
+    if (!this.latestSave || this.latestSave.groups.length <= 1) return;
+
+    const save = this.latestSave;
+    const level = save.isUgc
+      ? (() => {
+          const w = this.ugcWorks.find((u) => u.ugcId === save.levelId);
+          return w ? ugcWorkToLevel(w) : undefined;
+        })()
+      : getLevelById(save.levelId);
+
+    if (!level) return;
+
+    const merged = save.fragments.length - save.groups.length;
+    const total = Math.max(1, save.fragments.length - 1);
+    const banner = document.createElement('div');
+    banner.className = 'resume-banner';
+    banner.innerHTML = `
+      <div>
+        <div class="resume-banner-title">继续修复 · ${level.name}</div>
+        <div class="resume-banner-sub">已融合 ${merged}/${total} · 耗时 ${save.elapsedSec} 秒</div>
+      </div>
+      <span style="color:var(--gold-bright);font-size:13px;font-weight:600;">继续 →</span>
+    `;
+    banner.addEventListener('click', () => void this.launchLevel(level, false, save));
+    slot.appendChild(banner);
+  }
+
+  private renderHomeGrid(): void {
+    const grid = this.homeScreen.querySelector<HTMLElement>('[data-home-grid]')!;
+    grid.innerHTML = '';
+    const galleryById = new Map(this.galleryItems.map((g) => [g.levelId, g]));
+    const levels = getAllLevels().filter((l) => l.stage === this.activeStageTab);
+
+    for (const level of levels) {
+      const rec = galleryById.get(level.id);
+      const thumbUrl = getLevelThumbUrl(level);
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'level-card';
+      card.innerHTML = `
+        <div class="level-thumb-box">
+          <img src="${thumbUrl}" alt="${level.name}" />
+          <span class="level-badge">No.${String(level.order).padStart(3, '0')} · ${level.fragmentCount}片</span>
+          ${rec ? '<span class="seal-cleared">缮</span>' : ''}
+        </div>
+        <div class="level-card-body">
+          <div class="level-card-name">${level.name}</div>
+          <div class="level-card-meta">
+            <span>${level.era.split('·')[0].trim()}</span>
+            <span class="stars-inline">${rec ? '★'.repeat(rec.bestStars) + '☆'.repeat(3 - rec.bestStars) : '未修复'}</span>
+          </div>
+        </div>
+      `;
+      card.addEventListener('click', () => void this.handleLevelCardClick(level));
+      grid.appendChild(card);
+    }
+  }
+
+  private async showScreen(screen: ScreenId, galleryTab?: GalleryTab): Promise<void> {
+    this.activeScreen = screen;
+    this.galleryView.closeInspector();
+    this.homeScreen.classList.toggle('active', screen === 'home');
+    this.playScreen.classList.toggle('active', screen === 'play');
+    this.galleryView.listEl.classList.toggle('active', screen === 'gallery');
+
+    if (screen === 'home' || screen === 'gallery') {
+      await this.refreshDataAndViews();
+      if (screen === 'gallery' && galleryTab) {
+        this.galleryView.updateData(getAllLevels(), this.galleryItems, this.ugcWorks, galleryTab);
+      }
+    }
+  }
+
+  showToast(message: string): void {
+    this.toastEl.textContent = message;
+    this.toastEl.classList.add('visible');
+    if (this.toastTimer !== null) {
+      window.clearTimeout(this.toastTimer);
+    }
+    this.toastTimer = window.setTimeout(() => {
+      this.toastEl.classList.remove('visible');
+      this.toastTimer = null;
+    }, 2200);
+  }
+}
