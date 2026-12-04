@@ -303,6 +303,7 @@ export class AppShell {
 
       <main class="play-stage-wrap">
         <div class="stage-canvas-host" data-stage-host></div>
+        <div class="intro-caption-pill" data-intro-caption></div>
         <div class="intro-skip-pill" data-intro-tip>轻点画面跳过动画</div>
         <button type="button" class="floating-rotate-btn" data-rotate-btn>↻ 旋转 45°</button>
         <section class="completion-sheet" data-completion-sheet aria-label="修复完成交代"></section>
@@ -462,12 +463,19 @@ export class AppShell {
   }
 
   private updatePlayHud(snap: HudSnapshot): void {
+    const isIntro = snap.phase === 'showcase' || snap.phase === 'falling';
     const isVictoryAnim = snap.phase === 'victory_anim' || snap.phase === 'cleared';
-    this.playScreen.classList.toggle('hud-hidden', isVictoryAnim);
+    // 开局意外剧情动画与通关完整赏玩阶段均隐藏上下栏，实现 100% 满屏沉浸播放
+    this.playScreen.classList.toggle('hud-hidden', isIntro || isVictoryAnim);
 
     const introTip = this.playScreen.querySelector<HTMLElement>('[data-intro-tip]');
     if (introTip) {
-      introTip.classList.toggle('visible', snap.phase === 'showcase' || snap.phase === 'falling');
+      introTip.classList.toggle('visible', isIntro);
+    }
+    const introCap = this.playScreen.querySelector<HTMLElement>('[data-intro-caption]');
+    if (introCap) {
+      introCap.textContent = snap.introCaption || '';
+      introCap.classList.toggle('visible', isIntro && Boolean(snap.introCaption));
     }
 
     const progressText = this.playScreen.querySelector('[data-progress-text]')!;

@@ -3,7 +3,7 @@ import type { LevelDefinition } from '../../config/builtinLevels';
 import type { GameConfig } from '../../config/gameConfig';
 import { getTablePreset } from '../../config/tables';
 import type { IPlatformAdapter } from '../../platform/adapter';
-import { CatPushIntroScene } from '../../render/catIntroScene';
+import { AccidentIntroScene } from '../../render/accidentIntroScene';
 import {
   buildBatchedFragmentsGeometry,
   createGroupVisual,
@@ -66,6 +66,7 @@ export interface HudSnapshot {
   tidyCooldownTotal: number;
   allowRotation: boolean;
   hasActiveTargetForRotate: boolean;
+  introCaption: string;
 }
 
 export interface VictoryPayload {
@@ -162,7 +163,7 @@ export class LevelController {
   private visuals = new Map<number, GroupVisual>();
 
   // Drop & scatter state
-  private catIntro: CatPushIntroScene | null = null;
+  private accidentIntro: AccidentIntroScene | null = null;
   private victorySprite: Sprite | null = null;
   private victoryShadow: Graphics | null = null;
   private scatterVelocities: ShardVelocity[] = [];
@@ -217,6 +218,9 @@ export class LevelController {
     this.platform.setVisualFallbackShakeHandler((intensity) => {
       this.stage.triggerScreenShake(2.5 + intensity * 3.5, 0.12);
     });
+    this.stage.setOnResize((w, h) => {
+      this.accidentIntro?.layout(w, h);
+    });
   }
 
   setAudioHooks(hooks: GameAudioHooks): void {
@@ -269,12 +273,14 @@ export class LevelController {
   }
 
   private getSafeBounds(): SafeBounds {
-    const pad = 26;
+    const padX = 24;
+    const topReserve = Math.max(72, Math.round(this.stage.stageHeight * 0.095));
+    const bottomReserve = Math.max(92, Math.round(this.stage.stageHeight * 0.135));
     return {
-      minX: pad,
-      minY: pad,
-      maxX: Math.max(pad + 60, this.stage.stageWidth - pad),
-      maxY: Math.max(pad + 60, this.stage.stageHeight - pad),
+      minX: padX,
+      minY: topReserve,
+      maxX: Math.max(padX + 80, this.stage.stageWidth - padX),
+      maxY: Math.max(topReserve + 120, this.stage.stageHeight - bottomReserve),
     };
   }
 
@@ -287,6 +293,7 @@ export class LevelController {
     savedRecord?: SaveProgressRecord
   ): Promise<void> {
     this.cleanupCurrentSession();
+    this.stage.syncSizeNow();
     this.currentLevel = level;
     this.config = { ...config };
     this.paused = false;
@@ -300,14 +307,17 @@ export class LevelController {
     this.artworkCanvas = loaded.canvas;
     this.artworkTexture = Texture.from(loaded.canvas);
 
-    // 计算操作台内展品适中显示尺寸（最大占宽 74%、高 62%），确保各碎片大小适中、手指易选中
-    const maxW = this.stage.stageWidth * 0.74;
-    const maxH = this.stage.stageHeight * 0.62;
+    // 计算操作台中央 80% 安全区内的展品适中显示尺寸，确保各碎片大小适中、手指易选中
+    const safe = this.getSafeBounds();
+    const safeW = safe.maxX - safe.minX;
+    const safeH = safe.maxY - safe.minY;
+    const maxW = safeW * 0.8;
+    const maxH = safeH * 0.66;
     const scale = Math.min(maxW / loaded.width, maxH / loaded.height);
     this.displayWidth = Math.round(loaded.width * scale);
     this.displayHeight = Math.round(loaded.height * scale);
-    this.originX = Math.round((this.stage.stageWidth - this.displayWidth) * 0.5);
-    this.originY = Math.round((this.stage.stageHeight - this.displayHeight) * 0.46);
+    this.originX = Math.round(safe.minX + (safeW - this.displayWidth) * 0.5);
+    this.originY = Math.round(safe.minY + (safeH - this.displayHeight) * 0.5);
 
     if (savedRecord && savedRecord.fragments.length >= 4) {
       // 从中途存档无缝恢复
@@ -407,19 +417,23 @@ export class LevelController {
 
   private setupCatIntroScene(): void {
     if (!this.artworkTexture) return;
+    this.stage.syncSizeNow();
     this.stage.showcaseLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.catIntro = new CatPushIntroScene({
+    this.accidentIntro = new AccidentIntroScene({
       stageWidth: this.stage.stageWidth,
       stageHeight: this.stage.stageHeight,
       artworkTexture: this.artworkTexture,
       displayWidth: this.displayWidth,
       displayHeight: this.displayHeight,
-      onNudgeSound: () => {
+      onNudge: () => {
         this.audioHooks.playRotate?.();
-        this.platform.vibrate(12);
+        this.platform.vibrate(14);
+      },
+      onBumpShake: () => {
+        this.stage.triggerScreenShake(5, 0.16);
       },
     });
-    this.stage.showcaseLayer.addChild(this.catIntro.container);
+    this.stage.showcaseLayer.addChild(this.accidentIntro.container);
   }
 
   private buildAllGroupVisuals(): void {
@@ -525,11 +539,11 @@ export class LevelController {
   }
 
   private updateDropSequence(dtSec: number): void {
-    if (!this.catIntro) {
+    if (!this.accidentIntro) {
       this.triggerImpactShatter();
       return;
     }
-    const res = this.catIntro.update(dtSec);
+    const res = this.accidentIntro.update(dtSec);
     if (res.impactTriggered || res.done) {
       this.triggerImpactShatter();
     }
@@ -537,9 +551,9 @@ export class LevelController {
 
   private triggerImpactShatter(): void {
     if (!this.manager) return;
-    if (this.catIntro) {
-      this.catIntro.destroy();
-      this.catIntro = null;
+    if (this.accidentIntro) {
+      this.accidentIntro.destroy();
+      this.accidentIntro = null;
     }
     this.stage.showcaseLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
 
@@ -1296,6 +1310,7 @@ export class LevelController {
       tidyCooldownTotal: this.tidyCooldown.totalCooldownSec,
       allowRotation: this.config.allow_rotation,
       hasActiveTargetForRotate: this.phase === 'assembling' && (this.manager?.groupCount ?? 0) > 1,
+      introCaption: this.accidentIntro?.scenario.caption ?? '',
     });
   }
 
@@ -1314,9 +1329,9 @@ export class LevelController {
     this.rotateAnim = null;
     this.tidyAnim = null;
     this.victoryAnim = null;
-    if (this.catIntro) {
-      this.catIntro.destroy();
-      this.catIntro = null;
+    if (this.accidentIntro) {
+      this.accidentIntro.destroy();
+      this.accidentIntro = null;
     }
     this.victorySprite = null;
     this.victoryShadow = null;

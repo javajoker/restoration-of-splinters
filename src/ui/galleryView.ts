@@ -102,8 +102,9 @@ export class GalleryView {
           <div style="font-family:var(--font-serif);font-size:18px;color:var(--gold-bright);" data-ins-title></div>
           <div class="stars-inline" style="font-size:14px;" data-ins-stars></div>
         </div>
-        <div style="font-size:12px;color:var(--text-sub);margin-top:3px;" data-ins-meta></div>
-        <div style="display:flex;gap:8px;margin-top:12px;" data-ins-actions></div>
+        <div style="font-size:12px;color:var(--gold-main);margin-top:3px;" data-ins-meta></div>
+        <p class="inspector-desc" data-ins-desc></p>
+        <div style="display:flex;gap:8px;margin-top:10px;" data-ins-actions></div>
       </div>
     `;
 
@@ -385,6 +386,7 @@ export class GalleryView {
       '★'.repeat(target.stars) + '☆'.repeat(3 - target.stars);
     this.inspectorEl.querySelector('[data-ins-meta]')!.textContent =
       `${target.era} · 最佳 ${formatDuration(target.bestTimeSec)} · 双指/滚轮可放大至 300%`;
+    this.inspectorEl.querySelector('[data-ins-desc]')!.textContent = target.description;
 
     const actions = this.inspectorEl.querySelector<HTMLElement>('[data-ins-actions]')!;
     actions.innerHTML = `

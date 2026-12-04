@@ -32,7 +32,12 @@ export class PixiGameStage {
     qualityMode: QualityMode
   ): Promise<void> {
     this.hostEl = hostEl;
-    const rect = hostEl.getBoundingClientRect();
+    let rect = hostEl.getBoundingClientRect();
+    // 若容器刚从 display:none 切换为可见，等待一帧确保 CSS 布局已算出真实满屏尺寸
+    if (rect.width < 10 || rect.height < 10) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      rect = hostEl.getBoundingClientRect();
+    }
     this.width = Math.max(240, Math.round(rect.width || 390));
     this.height = Math.max(320, Math.round(rect.height || 640));
 
@@ -83,6 +88,13 @@ export class PixiGameStage {
 
   setOnResize(cb: ((w: number, h: number) => void) | null): void {
     this.onResizeCb = cb;
+  }
+
+  /**
+   * 同步测量宿主容器当前真实尺寸并立即重设 PixiJS 渲染器尺寸（杜绝首帧未满屏）
+   */
+  syncSizeNow(): void {
+    this.handleResize();
   }
 
   private handleResize(): void {
