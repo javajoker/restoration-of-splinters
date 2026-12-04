@@ -6,7 +6,10 @@
   "description": "《碎境重构》H5 物理破坏与金缮修复拼图游戏",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run assets:validate && tsc --noEmit && vite build",
+    "release": "node tools/asset-importer/index.mjs --if-exists && npm run assets:validate && npm run typecheck && npm test && vite build",
+    "assets:import": "node tools/asset-importer/index.mjs",
+    "assets:validate": "node tools/asset-importer/validate.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -23,6 +26,7 @@
     "@types/d3-delaunay": "^6.0.4",
     "@types/earcut": "^2.1.4",
     "fake-indexeddb": "^6.0.0",
+    "sharp": "^0.35.6",
     "typescript": "^5.8.2",
     "vite": "^6.2.2",
     "vitest": "^3.0.9"

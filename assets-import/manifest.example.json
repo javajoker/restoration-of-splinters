@@ -1,0 +1,32 @@
+{
+  "outputFormat": "webp",
+  "maxWidth": 1600,
+  "quality": 88,
+  "items": [
+    {
+      "id": "level-006",
+      "replaceExisting": true,
+      "file": "meiping.png",
+      "name": "青花缠枝莲纹梅瓶",
+      "era": "明 · 景德镇窑",
+      "description": "胎质洁白细腻，青花发色浓艳沉着，缠枝莲纹流畅舒展。",
+      "category": "ceramic",
+      "stage": 2,
+      "fragmentCount": 16,
+      "defaultTable": "rosewood",
+      "is25D": true
+    },
+    {
+      "id": "custom-016",
+      "file": "landscape.jpg",
+      "name": "溪山行旅图局部",
+      "era": "北宋 · 范宽",
+      "description": "巨碑式山水构图雄浑苍茫，雨点皴法细腻繁密。",
+      "category": "painting",
+      "stage": 3,
+      "fragmentCount": 42,
+      "defaultTable": "basalt",
+      "is25D": false
+    }
+  ]
+}

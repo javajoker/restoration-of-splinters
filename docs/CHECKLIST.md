@@ -16,8 +16,8 @@
 | **M4** | 单手交互控制、辅助功能与对局闭环 | ✅ 已完成 | 拖拽/可选旋转 + 穿透吸附 + 重整/提示 CD + 存档评星 |
 | **M5** | ASMR 程序化音效与触感引擎 | ✅ 已完成 | Web Audio 合成 + 外部音频覆盖 + 震动降级 |
 | **M6** | 完整 UI 视图、珍宝阁与 UGC 私家印记 | ✅ 已完成 | 三段 HUD + 300% 双态检视 + UGC + 长图海报 |
-| **M7** | 外部图像导入与打包发布 CLI 工具 | 🔄 进行中 | `assets:import` + Alpha 轮廓追踪 + `release` 流水线 |
-| **M8** | 性能压测、全链路验证与发布验收 | ⬜ 待开始 | 60 FPS / Draw Call / 移动端适配 / 打包回归 |
+| **M7** | 外部图像导入与打包发布 CLI 工具 | ✅ 已完成 | `assets:import` + Alpha 轮廓追踪 + `release` 流水线 |
+| **M8** | 性能压测、全链路验证与发布验收 | 🔄 进行中 | 60 FPS / Draw Call / 移动端适配 / 打包回归 |
 
 ---
 
@@ -106,10 +106,10 @@
 
 ## M7：外部图像导入与打包发布 CLI 工具
 
-- [ ] **M7-01** 实现 Alpha 通道自动轮廓追踪模块 `tools/silhouette-extractor.ts`（Marching Squares 边界追踪 + Ramer-Douglas-Peucker 顶点简化，输出归一化 `[0,1]` 多边形）
-- [ ] **M7-02** 实现外部资产导入 CLI `tools/import-assets.ts`（`npm run assets:import`）：支持 `--input` / `--max-size` / `--format` / `--clean` / `--dry-run`，自动压缩图片、识别透明 2.5D 器物轮廓、支持 `manifest.json` 追加或覆写关卡，并支持台面与音频覆盖，自动生成 `src/config/importedLevels.generated.json`
-- [ ] **M7-03** 创建 `assets-import/README.md` 与 `assets-import/manifest.example.json` 使用模板，配置 `npm run release` 一键导入+校验+打包脚本
-- [ ] **M7-04** 编写导入工具与轮廓追踪单元测试 `tests/import-assets.test.ts`（含矩形图与透明异形图端到端导入验证）
+- [x] **M7-01** 实现 Alpha 通道自动轮廓追踪模块 `tools/asset-importer/contour.mjs`（Marching Squares 边界追踪 + Ramer-Douglas-Peucker 顶点简化，输出归一化 `[0,1]` 多边形）
+- [x] **M7-02** 实现外部资产导入 CLI `tools/asset-importer/index.mjs`（`npm run assets:import`）与校验器 `tools/asset-importer/validate.mjs`（`npm run assets:validate`）：支持 `--input` / `--file` / `--replace` / `--max-size` / `--format` / `--clean` / `--dry-run`，自动压缩图片、生成缩略图、识别透明 2.5D 器物轮廓、支持台面与音频覆盖，自动维护 `src/config/importedLevels.generated.json`
+- [x] **M7-03** 创建 `assets-import/README.md` 与 `assets-import/manifest.example.json` 使用模板，配置 `npm run release` 一键导入+校验+单测+打包脚本
+- [x] **M7-04** 编写导入工具与轮廓追踪端到端单元测试 `tests/m7.import-assets.test.mjs`（含矩形超大图与透明异形图真实 `sharp` 导入验证）
 
 > **里程碑验收**：通过测试图片实际跑通 `npm run assets:import` → 游戏中加载外部真图与异形碎片 → `npm run release` 产出可用发行包，提交 M7 Commit。
 
