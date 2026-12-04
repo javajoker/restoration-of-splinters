@@ -26,6 +26,8 @@ export interface ImportedLevelEntry {
 
 export interface ImportedAssetsManifest {
   generatedAt: string | null;
+  replaceBuiltins?: boolean;
+  sourceAttribution?: string;
   levels: ImportedLevelEntry[];
   tables: Partial<Record<TableMaterialId, string>>;
   audio: Record<string, string>;
@@ -35,11 +37,16 @@ const importedManifest = importedManifestRaw as unknown as ImportedAssetsManifes
 
 function buildLevelList(): LevelDefinition[] {
   const byId = new Map<string, LevelDefinition>();
-  for (const lvl of BUILTIN_LEVELS) {
-    byId.set(lvl.id, lvl);
+  const useImportedOnly =
+    Boolean(importedManifest.replaceBuiltins) && (importedManifest.levels?.length ?? 0) > 0;
+
+  if (!useImportedOnly) {
+    for (const lvl of BUILTIN_LEVELS) {
+      byId.set(lvl.id, lvl);
+    }
   }
 
-  let nextOrder = BUILTIN_LEVELS.length + 1;
+  let nextOrder = useImportedOnly ? 1 : BUILTIN_LEVELS.length + 1;
   for (const ext of importedManifest.levels ?? []) {
     const existing = byId.get(ext.id);
     const order = ext.order ?? existing?.order ?? nextOrder++;

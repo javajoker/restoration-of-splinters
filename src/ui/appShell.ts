@@ -303,7 +303,9 @@ export class AppShell {
 
       <main class="play-stage-wrap">
         <div class="stage-canvas-host" data-stage-host></div>
+        <div class="intro-skip-pill" data-intro-tip>轻点画面跳过动画</div>
         <button type="button" class="floating-rotate-btn" data-rotate-btn>↻ 旋转 45°</button>
+        <section class="completion-sheet" data-completion-sheet aria-label="修复完成交代"></section>
       </main>
 
       <footer class="play-bottombar">
@@ -387,15 +389,12 @@ export class AppShell {
   }
 
   private resolveEffectiveConfig(level: LevelDefinition): GameConfig {
-    // 关卡级 halo/threshold 作为关卡特性，但用户的旋转开关、CD、音效、震动、金缮开关始终生效
     return resolveGameConfig(
       {
         ...(level.configOverride ?? {}),
-        table_material: level.defaultTable,
       },
       {
         ...this.userConfig,
-        // 除非是 UGC 自定义，否则沿用关卡建议碎片数与感应框宽度，同时尊重用户在调优中修改的 CD 与旋转开关
         halo_expand_range:
           this.userConfig.halo_expand_range !== 15
             ? this.userConfig.halo_expand_range
@@ -408,6 +407,10 @@ export class AppShell {
           level.category === 'ugc'
             ? (level.configOverride?.allow_rotation ?? this.userConfig.allow_rotation)
             : this.userConfig.allow_rotation,
+        table_material:
+          level.category === 'ugc'
+            ? (level.configOverride?.table_material ?? this.userConfig.table_material)
+            : this.userConfig.table_material,
       }
     );
   }
@@ -437,6 +440,7 @@ export class AppShell {
     this.currentLevel = level;
     this.lastVictory = null;
     this.playScreen.classList.remove('hud-hidden');
+    this.hideCompletionSheet();
 
     await this.showScreen('play');
     await this.ensureStageInitialized();
@@ -460,6 +464,11 @@ export class AppShell {
   private updatePlayHud(snap: HudSnapshot): void {
     const isVictoryAnim = snap.phase === 'victory_anim' || snap.phase === 'cleared';
     this.playScreen.classList.toggle('hud-hidden', isVictoryAnim);
+
+    const introTip = this.playScreen.querySelector<HTMLElement>('[data-intro-tip]');
+    if (introTip) {
+      introTip.classList.toggle('visible', snap.phase === 'showcase' || snap.phase === 'falling');
+    }
 
     const progressText = this.playScreen.querySelector('[data-progress-text]')!;
     progressText.textContent = `${snap.mergedCount}/${snap.totalMergesRequired} 已融合`;
@@ -529,7 +538,83 @@ export class AppShell {
 
     await this.refreshDataAndViews();
     const hasNext = payload.level.category !== 'ugc' && Boolean(getNextLevel(payload.level.id));
-    this.settlementModal.open(payload, hasNext);
+    this.showCompletionSheet(payload, hasNext);
+  }
+
+  private hideCompletionSheet(): void {
+    const sheet = this.playScreen.querySelector<HTMLElement>('[data-completion-sheet]');
+    if (sheet) {
+      sheet.classList.remove('visible');
+      sheet.innerHTML = '';
+    }
+  }
+
+  private showCompletionSheet(payload: VictoryPayload, hasNext: boolean): void {
+    const sheet = this.playScreen.querySelector<HTMLElement>('[data-completion-sheet]');
+    if (!sheet) {
+      this.settlementModal.open(payload, hasNext);
+      return;
+    }
+
+    const s = Math.max(0, Math.round(payload.elapsedSec));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    const timeText = m > 0 ? `${m}分${String(rem).padStart(2, '0')}秒` : `${rem}秒`;
+    const starsStr = '★'.repeat(payload.stars) + '☆'.repeat(3 - payload.stars);
+
+    sheet.innerHTML = `
+      <div class="completion-header">
+        <span class="completion-badge">修补完成 · 破镜重圆</span>
+        <span class="completion-stars" aria-label="${payload.stars}星">${starsStr}</span>
+      </div>
+      <div class="completion-title">${payload.level.name}</div>
+      <div class="completion-era">${payload.level.era}</div>
+      <p class="completion-desc">${payload.level.description}</p>
+      <div class="completion-metrics">
+        <span>共 ${payload.level.fragmentCount} 片碎境</span>
+        <span>耗时 ${timeText}</span>
+        <span>交互 ${payload.moveCount} 步</span>
+      </div>
+      <div class="completion-actions">
+        <button type="button" class="btn" style="flex:0.8;" data-cs-share>分享</button>
+        <button type="button" class="btn" style="flex:0.8;" data-cs-gallery>珍宝阁</button>
+        ${
+          hasNext
+            ? '<button type="button" class="btn btn-gold" style="flex:1.5;" data-cs-next>下一关 →</button>'
+            : '<button type="button" class="btn btn-gold" style="flex:1.5;" data-cs-replay>重新摔碎</button>'
+        }
+      </div>
+    `;
+
+    sheet.querySelector('[data-cs-share]')!.addEventListener('click', () => {
+      void this.sharePosterFromCanvas({
+        title: payload.level.name,
+        era: payload.level.era,
+        stars: payload.stars,
+        timeSec: payload.elapsedSec,
+        fragmentCount: payload.level.fragmentCount,
+        artworkCanvas: payload.artworkCanvas,
+        cracks: payload.cracks,
+        cracksDisplayWidth: payload.displayWidth,
+        cracksDisplayHeight: payload.displayHeight,
+        showKintsugi: false,
+      });
+    });
+    sheet.querySelector('[data-cs-gallery]')!.addEventListener('click', () => {
+      const isUgc = payload.level.category === 'ugc';
+      this.hideCompletionSheet();
+      this.controller?.cleanupCurrentSession();
+      void this.showScreen('gallery', isUgc ? 'ugc' : 'all');
+    });
+    sheet.querySelector('[data-cs-next]')?.addEventListener('click', () => {
+      const next = getNextLevel(payload.level.id);
+      if (next) void this.launchLevel(next, false);
+    });
+    sheet.querySelector('[data-cs-replay]')?.addEventListener('click', () => {
+      void this.launchLevel(payload.level, true);
+    });
+
+    requestAnimationFrame(() => sheet.classList.add('visible'));
   }
 
   private async handleCreateUgc(payload: UgcCreatePayload): Promise<void> {
@@ -671,8 +756,21 @@ export class AppShell {
   private renderHomeGrid(): void {
     const grid = this.homeScreen.querySelector<HTMLElement>('[data-home-grid]')!;
     grid.innerHTML = '';
+    const allLevels = getAllLevels();
+    const stageCounts: Record<DifficultyStage, number> = { 1: 0, 2: 0, 3: 0 };
+    for (const l of allLevels) stageCounts[l.stage]++;
+    const labels: Record<DifficultyStage, string> = {
+      1: `初试身手 (${stageCounts[1]})`,
+      2: `匠心修复 (${stageCounts[2]})`,
+      3: `传世孤品 (${stageCounts[3]})`,
+    };
+    this.homeScreen.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((btn) => {
+      const st = Number(btn.dataset.stage) as DifficultyStage;
+      btn.textContent = labels[st];
+    });
+
     const galleryById = new Map(this.galleryItems.map((g) => [g.levelId, g]));
-    const levels = getAllLevels().filter((l) => l.stage === this.activeStageTab);
+    const levels = allLevels.filter((l) => l.stage === this.activeStageTab);
 
     for (const level of levels) {
       const rec = galleryById.get(level.id);
@@ -682,7 +780,7 @@ export class AppShell {
       card.className = 'level-card';
       card.innerHTML = `
         <div class="level-thumb-box">
-          <img src="${thumbUrl}" alt="${level.name}" />
+          <img src="${thumbUrl}" alt="${level.name}" loading="lazy" decoding="async" />
           <span class="level-badge">No.${String(level.order).padStart(3, '0')} · ${level.fragmentCount}片</span>
           ${rec ? '<span class="seal-cleared">缮</span>' : ''}
         </div>

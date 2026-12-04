@@ -63,8 +63,8 @@ describe('M1: GameConfig & Tables', () => {
     expect(levelResolved.snap_overlap_threshold).toBe(0.6);
   });
 
-  it('defines three table presets with distinct physical bounce multipliers', () => {
-    expect(TABLE_PRESET_LIST).toHaveLength(3);
+  it('defines four table presets with distinct physical bounce multipliers', () => {
+    expect(TABLE_PRESET_LIST).toHaveLength(4);
     expect(getTablePreset('basalt').bounceMultiplier).toBeGreaterThan(
       getTablePreset('rosewood').bounceMultiplier
     );

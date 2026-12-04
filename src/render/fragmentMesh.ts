@@ -135,7 +135,7 @@ export function redrawGroupBevel(
       gfx.fill({ color: 0xd9cfc1, alpha: 0.9 });
     }
 
-    // 2. 仅沿未融合的外暴露边缘绘制 45° 左上釉面高光与右下微暗边
+    // 2. 仅沿未融合的外暴露边缘绘制精细瓷片轮廓与柔光高光，使白色瓷片在宣纸/木案上均清晰立体（参考图 2 & 3）
     for (let i = 0; i < poly.length; i++) {
       const [x1, y1] = poly[i];
       const [x2, y2] = poly[(i + 1) % poly.length];
@@ -151,17 +151,17 @@ export function redrawGroupBevel(
 
       gfx.moveTo(x1, y1);
       gfx.lineTo(x2, y2);
-      if (light > 0.1) {
+      if (light > 0.15) {
         gfx.stroke({
-          color: 0xfff8ea,
-          width: is25D ? 1.7 : 0.9,
-          alpha: (is25D ? 0.38 : 0.18) * light,
+          color: 0x8e98a6,
+          width: is25D ? 1.15 : 0.85,
+          alpha: is25D ? 0.45 : 0.28,
         });
       } else {
         gfx.stroke({
-          color: 0x161210,
-          width: is25D ? 1.5 : 0.9,
-          alpha: (is25D ? 0.3 : 0.16) * Math.abs(light),
+          color: 0x454f5b,
+          width: is25D ? 1.25 : 0.95,
+          alpha: is25D ? 0.52 : 0.32,
         });
       }
     }

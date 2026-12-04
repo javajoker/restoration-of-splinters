@@ -323,7 +323,7 @@ export class GalleryView {
       const thumbUrl = getLevelThumbUrl(level);
       card.innerHTML = `
         <div class="level-thumb-box">
-          <img src="${thumbUrl}" alt="${level.name}" class="${unlocked ? '' : 'gallery-locked-img'}" />
+          <img src="${thumbUrl}" alt="${level.name}" loading="lazy" decoding="async" class="${unlocked ? '' : 'gallery-locked-img'}" />
           <span class="level-badge">No.${String(level.order).padStart(3, '0')}</span>
           ${unlocked ? '<span class="seal-cleared">缮</span>' : ''}
         </div>

@@ -101,8 +101,9 @@ function buildShuffledEvenSlots(
     const itemsInRow = r === rows - 1 ? count - r * cols : cols;
     const rowOffsetX = ((cols - itemsInRow) * cellW) * 0.5;
     for (let c = 0; c < itemsInRow; c++) {
-      const jitterX = (rng() - 0.5) * cellW * 0.18;
-      const jitterY = (rng() - 0.5) * cellH * 0.18;
+      const jitterRatio = count <= 10 ? 0.08 : 0.16;
+      const jitterX = (rng() - 0.5) * cellW * jitterRatio;
+      const jitterY = (rng() - 0.5) * cellH * jitterRatio;
       const sx = bounds.minX + rowOffsetX + (c + 0.5) * cellW + jitterX;
       const sy = bounds.minY + (r + 0.5) * cellH + jitterY;
       slots.push([sx, sy]);

@@ -11,16 +11,17 @@ import {
   stepScatterPhysics,
 } from '../src/core/physics/fallAndScatter';
 
-describe('M3: Builtin 15 Levels & Drop/Scatter Physics', () => {
-  it('registers all 15 built-in levels spanning stages 1 to 3 and 6 to 60 fragments', () => {
+describe('M3: 100 Real Museum Levels & Drop/Scatter Physics', () => {
+  it('registers 100 curated museum levels spanning stages 1 to 3 with background-removed ceramics and paintings', () => {
     const levels = getAllLevels();
-    expect(levels.length).toBeGreaterThanOrEqual(15);
-    expect(levels.filter((l) => l.stage === 1).length).toBeGreaterThanOrEqual(5);
-    expect(levels.filter((l) => l.stage === 2).length).toBeGreaterThanOrEqual(5);
-    expect(levels.filter((l) => l.stage === 3).length).toBeGreaterThanOrEqual(5);
-    expect(getLevelById('level-001')?.fragmentCount).toBe(6);
-    expect(getLevelById('level-015')?.fragmentCount).toBe(60);
-    expect(getNextLevel('level-001')?.id).toBe('level-002');
+    expect(levels.length).toBe(100);
+    expect(levels.filter((l) => l.stage === 1).length).toBe(20);
+    expect(levels.filter((l) => l.stage === 2).length).toBe(40);
+    expect(levels.filter((l) => l.stage === 3).length).toBe(40);
+    expect(levels.filter((l) => l.is25D).length).toBeGreaterThanOrEqual(55);
+    expect(getLevelById('museum-001')?.fragmentCount).toBe(6);
+    expect(getLevelById('museum-100')?.fragmentCount).toBeGreaterThanOrEqual(50);
+    expect(getNextLevel('museum-001')?.id).toBe('museum-002');
   });
 
   it('transitions smoothly through showcase -> falling -> impact in pseudo-3D drop', () => {

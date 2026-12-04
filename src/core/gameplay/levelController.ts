@@ -3,6 +3,7 @@ import type { LevelDefinition } from '../../config/builtinLevels';
 import type { GameConfig } from '../../config/gameConfig';
 import { getTablePreset } from '../../config/tables';
 import type { IPlatformAdapter } from '../../platform/adapter';
+import { CatPushIntroScene } from '../../render/catIntroScene';
 import {
   buildBatchedFragmentsGeometry,
   createGroupVisual,
@@ -27,7 +28,6 @@ import { generateVoronoiShatter } from '../geometry/voronoiShatter';
 import {
   clampGroupToSafeBounds,
   createScatterVelocities,
-  evaluateDropPhase,
   stepScatterPhysics,
   type SafeBounds,
   type ShardVelocity,
@@ -162,12 +162,9 @@ export class LevelController {
   private visuals = new Map<number, GroupVisual>();
 
   // Drop & scatter state
-  private showcaseSprite: Sprite | null = null;
-  private showcaseShadow: Graphics | null = null;
+  private catIntro: CatPushIntroScene | null = null;
   private victorySprite: Sprite | null = null;
   private victoryShadow: Graphics | null = null;
-  private dropElapsedSec = 0;
-  private dropAngularSeed = 0.5;
   private scatterVelocities: ShardVelocity[] = [];
 
   // Pointer gesture state
@@ -351,10 +348,8 @@ export class LevelController {
       this.elapsedSec = 0;
       this.moveCount = 0;
       this.hintUsedCount = 0;
-      this.dropElapsedSec = 0;
-      this.dropAngularSeed = Math.random();
 
-      this.setupShowcaseVisual();
+      this.setupCatIntroScene();
       this.phase = 'showcase';
     }
 
@@ -410,27 +405,21 @@ export class LevelController {
     };
   }
 
-  private setupShowcaseVisual(): void {
+  private setupCatIntroScene(): void {
     if (!this.artworkTexture) return;
-    this.stage.showcaseLayer.removeChildren();
-
-    const shadow = new Graphics();
-    shadow.ellipse(0, 0, this.displayWidth * 0.44, this.displayHeight * 0.44);
-    shadow.fill({ color: 0x050403, alpha: 0.25 });
-
-    const sprite = new Sprite(this.artworkTexture);
-    sprite.anchor.set(0.5);
-    sprite.width = this.displayWidth;
-    sprite.height = this.displayHeight;
-
-    const cx = this.originX + this.displayWidth * 0.5;
-    const cy = this.originY + this.displayHeight * 0.5;
-    shadow.position.set(cx, cy + 40);
-    sprite.position.set(cx, cy);
-
-    this.stage.showcaseLayer.addChild(shadow, sprite);
-    this.showcaseShadow = shadow;
-    this.showcaseSprite = sprite;
+    this.stage.showcaseLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.catIntro = new CatPushIntroScene({
+      stageWidth: this.stage.stageWidth,
+      stageHeight: this.stage.stageHeight,
+      artworkTexture: this.artworkTexture,
+      displayWidth: this.displayWidth,
+      displayHeight: this.displayHeight,
+      onNudgeSound: () => {
+        this.audioHooks.playRotate?.();
+        this.platform.vibrate(12);
+      },
+    });
+    this.stage.showcaseLayer.addChild(this.catIntro.container);
   }
 
   private buildAllGroupVisuals(): void {
@@ -536,33 +525,23 @@ export class LevelController {
   }
 
   private updateDropSequence(dtSec: number): void {
-    this.dropElapsedSec += dtSec;
-    const state = evaluateDropPhase(this.dropElapsedSec, this.dropAngularSeed);
-    this.phase = state.phase === 'showcase' ? 'showcase' : 'falling';
-
-    if (this.showcaseSprite && this.showcaseShadow) {
-      const cx = this.originX + this.displayWidth * 0.5;
-      const cy = this.originY + this.displayHeight * 0.5;
-      this.showcaseSprite.scale.set(
-        (this.displayWidth / this.artworkTexture!.width) * state.scale,
-        (this.displayHeight / this.artworkTexture!.height) * state.scale
-      );
-      this.showcaseSprite.rotation = state.rotationRad;
-      this.showcaseShadow.position.set(cx, cy + state.shadowOffsetY);
-      this.showcaseShadow.alpha = state.shadowAlpha;
-      this.showcaseShadow.scale.set(state.scale * 0.96);
+    if (!this.catIntro) {
+      this.triggerImpactShatter();
+      return;
     }
-
-    if (state.phase === 'impact') {
+    const res = this.catIntro.update(dtSec);
+    if (res.impactTriggered || res.done) {
       this.triggerImpactShatter();
     }
   }
 
   private triggerImpactShatter(): void {
     if (!this.manager) return;
+    if (this.catIntro) {
+      this.catIntro.destroy();
+      this.catIntro = null;
+    }
     this.stage.showcaseLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.showcaseSprite = null;
-    this.showcaseShadow = null;
 
     const tablePreset = getTablePreset(this.config.table_material);
     this.scatterVelocities = createScatterVelocities(
@@ -643,7 +622,15 @@ export class LevelController {
   }
 
   private handlePointerDown = (e: PointerEvent): void => {
-    if (this.paused || this.phase !== 'assembling' || !this.manager) return;
+    if (this.paused || !this.manager) return;
+    // 开局猫咪推落剧情演出时，轻点屏幕可快速跳过直达碎裂平铺
+    if (this.phase === 'showcase' || this.phase === 'falling') {
+      if (e.isPrimary) {
+        this.triggerImpactShatter();
+      }
+      return;
+    }
+    if (this.phase !== 'assembling') return;
     if (!e.isPrimary || this.activePointerId !== null) return;
     if (this.snapAnim || this.rotateAnim || this.tidyAnim) return;
 
@@ -1101,11 +1088,11 @@ export class LevelController {
 
     const targetScale = Math.min(
       (this.stage.stageWidth * 0.78) / this.displayWidth,
-      (this.stage.stageHeight * 0.6) / this.displayHeight,
-      1.2
+      (this.stage.stageHeight * 0.52) / this.displayHeight,
+      1.18
     );
     const targetTx = (this.stage.stageWidth - this.displayWidth) * 0.5;
-    const targetTy = (this.stage.stageHeight - this.displayHeight) * 0.42;
+    const targetTy = (this.stage.stageHeight - this.displayHeight) * 0.28;
 
     // 预建无裂纹完整原图 Sprite 与柔影，在通关流金演出中平滑消融所有接缝、呈现完整无瑕图片
     this.stage.showcaseLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
@@ -1327,8 +1314,10 @@ export class LevelController {
     this.rotateAnim = null;
     this.tidyAnim = null;
     this.victoryAnim = null;
-    this.showcaseSprite = null;
-    this.showcaseShadow = null;
+    if (this.catIntro) {
+      this.catIntro.destroy();
+      this.catIntro = null;
+    }
     this.victorySprite = null;
     this.victoryShadow = null;
     this.stage.clearBoard();

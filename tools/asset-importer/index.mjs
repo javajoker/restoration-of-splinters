@@ -11,7 +11,7 @@ const PROJECT_ROOT = path.resolve(__dirname, '../..');
 
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const AUDIO_EXTS = new Set(['.mp3', '.ogg', '.wav', '.m4a']);
-const VALID_TABLES = new Set(['rosewood', 'basalt', 'velvet']);
+const VALID_TABLES = new Set(['xuanpaper', 'rosewood', 'basalt', 'velvet']);
 const VALID_AUDIO_CUES = new Set(['impact', 'pickup', 'rotate', 'snap', 'tidy', 'hint', 'victory']);
 
 function slugifyId(filename) {

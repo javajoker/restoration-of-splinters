@@ -1,4 +1,4 @@
-export type TableMaterialId = 'rosewood' | 'basalt' | 'velvet';
+export type TableMaterialId = 'xuanpaper' | 'rosewood' | 'basalt' | 'velvet';
 export type QualityMode = 'high' | 'balanced';
 
 export interface GameConfig {
@@ -35,7 +35,7 @@ export const DEFAULT_GAME_CONFIG: Readonly<GameConfig> = Object.freeze({
   lerp_snap_duration: 120,
   hint_cooldown_seconds: 30,
   tidy_cooldown_seconds: 1,
-  table_material: 'rosewood',
+  table_material: 'xuanpaper',
   sound_enabled: true,
   haptic_enabled: true,
   quality_mode: 'high',
@@ -72,7 +72,7 @@ export const CONFIG_NUMERIC_BOUNDS: Record<
   tidy_cooldown_seconds: { min: 0, max: 30, integer: true },
 };
 
-const VALID_TABLES: readonly TableMaterialId[] = ['rosewood', 'basalt', 'velvet'];
+const VALID_TABLES: readonly TableMaterialId[] = ['xuanpaper', 'rosewood', 'basalt', 'velvet'];
 const VALID_QUALITIES: readonly QualityMode[] = ['high', 'balanced'];
 const VALID_ROTATION_STEPS = [15, 30, 45, 90];
 

@@ -27,47 +27,62 @@ interface DustRing {
 }
 
 /**
- * 在复合刚体组局部 seamGfx 上重绘所有已缝合的永久金缮裂纹
+ * 在复合刚体组局部 seamGfx 上重绘拼合过程中的纤细裂纹线型（参考图 3）
+ * - 默认模式（useGold = false）：极细雅致古瓷灰细线（0.95px），既清晰展现已拼碎片结构又不突兀
+ * - 金缮金线模式（useGold = true）：纤细暖金丝线（1.15px）
+ * - 通关完成时由 LevelController 消融隐藏并切换无裂纹完整原图（参考图 4）
  */
 export function redrawKintsugiSeams(
   gfx: Graphics,
   segments: readonly Segment[],
-  enabled: boolean,
+  useGold: boolean,
   shimmerBoost = 0
 ): void {
   gfx.clear();
-  if (!enabled || segments.length === 0) return;
+  if (segments.length === 0) return;
 
-  // 1. 底层深金漆阴影（立体凹槽感）
-  for (const s of segments) {
-    gfx.moveTo(s.ax, s.ay);
-    gfx.lineTo(s.bx, s.by);
+  if (shimmerBoost > 0.05) {
+    // 通关瞬态流金辉光
+    for (const s of segments) {
+      gfx.moveTo(s.ax, s.ay);
+      gfx.lineTo(s.bx, s.by);
+    }
+    gfx.stroke({
+      color: 0xffe8a3,
+      width: 2.2 + shimmerBoost * 1.4,
+      alpha: Math.min(0.95, 0.35 + shimmerBoost * 0.6),
+      cap: 'round',
+      join: 'round',
+    });
+    return;
   }
-  gfx.stroke({ color: 0x5c3e12, width: 4.4, alpha: 0.72, cap: 'round', join: 'round' });
 
-  // 2. 中层暖金主体（金缮鎏金）
+  if (useGold) {
+    for (const s of segments) {
+      gfx.moveTo(s.ax, s.ay);
+      gfx.lineTo(s.bx, s.by);
+    }
+    gfx.stroke({ color: 0x8b6724, width: 1.8, alpha: 0.48, cap: 'round', join: 'round' });
+
+    for (const s of segments) {
+      gfx.moveTo(s.ax, s.ay);
+      gfx.lineTo(s.bx, s.by);
+    }
+    gfx.stroke({ color: 0xe2ba66, width: 1.05, alpha: 0.9, cap: 'round', join: 'round' });
+    return;
+  }
+
+  // 图 3 风格：纤细、克制的古瓷拼合细线（~0.95px），拼接完成后彻底消融为无瑕原图
   for (const s of segments) {
     gfx.moveTo(s.ax, s.ay);
     gfx.lineTo(s.bx, s.by);
   }
   gfx.stroke({
-    color: shimmerBoost > 0.2 ? 0xffe8a3 : 0xe4ba66,
-    width: 2.5 + shimmerBoost * 1.1,
-    alpha: 0.95,
+    color: 0x4b5664,
+    width: 0.95,
+    alpha: 0.62,
     cap: 'round',
     join: 'round',
-  });
-
-  // 3. 顶层金属细高光
-  for (const s of segments) {
-    gfx.moveTo(s.ax - 0.5, s.ay - 0.5);
-    gfx.lineTo(s.bx - 0.5, s.by - 0.5);
-  }
-  gfx.stroke({
-    color: 0xfff7dc,
-    width: 0.9,
-    alpha: Math.min(1, 0.55 + shimmerBoost * 0.45),
-    cap: 'round',
   });
 }
 

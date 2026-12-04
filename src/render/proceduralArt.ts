@@ -868,7 +868,7 @@ export function generateProceduralArtwork(generatorKey: string): ProceduralArtOu
 }
 
 /**
- * 三款案台材质程序化高质感背景纹理生成
+ * 四款案台材质程序化高质感背景纹理生成（含古宣素案、紫檀木案、玄武岩石、天青丝绒）
  */
 export function generateTableCanvas(materialId: TableMaterialId, width = 540, height = 960): HTMLCanvasElement {
   const preset = getTablePreset(materialId);
@@ -876,6 +876,47 @@ export function generateTableCanvas(materialId: TableMaterialId, width = 540, he
 
   ctx.fillStyle = preset.baseColor;
   ctx.fillRect(0, 0, width, height);
+
+  if (materialId === 'xuanpaper') {
+    // 温润宣纸纤维微噪点纹理（呼应图 2 / 3 / 4 清雅博物馆素案）
+    for (let i = 0; i < 2400; i++) {
+      const x = (((i * 757) % 1009) / 1009) * width;
+      const y = (((i * 491) % 1013) / 1013) * height;
+      const len = 2 + (i % 5);
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(175, 160, 132, 0.09)' : 'rgba(255, 253, 245, 0.25)';
+      ctx.fillRect(x, y, len, 1.5);
+    }
+
+    // 淡雅宣纸四边柔和晕染
+    const edgeGrad = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.48,
+      Math.min(width, height) * 0.2,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.72
+    );
+    edgeGrad.addColorStop(0, 'rgba(255, 253, 246, 0.25)');
+    edgeGrad.addColorStop(1, 'rgba(216, 206, 184, 0.35)');
+    ctx.fillStyle = edgeGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // 素雅青花四角折枝花影点缀
+    const corners: [number, number][] = [
+      [width - 26, 26],
+      [26, height - 26],
+      [width - 26, height - 26],
+    ];
+    for (const [cx, cy] of corners) {
+      drawFloralMedallion(ctx, cx, cy, 48, 8, 'rgba(116, 138, 164, 0.24)', 'rgba(154, 174, 198, 0.14)');
+    }
+
+    // 纤细雅笺内框
+    ctx.strokeStyle = 'rgba(164, 152, 130, 0.32)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(10, 10, width - 20, height - 20);
+    return canvas;
+  }
 
   if (materialId === 'rosewood') {
     // 细腻直纹紫檀木纹

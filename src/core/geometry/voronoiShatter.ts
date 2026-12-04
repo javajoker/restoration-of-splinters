@@ -20,6 +20,98 @@ import {
   type Vec2,
 } from './types';
 
+function distPointToPolygonBoundary(pt: Vec2, boundary: Polygon): number {
+  let best = Infinity;
+  const n = boundary.length;
+  for (let i = 0; i < n; i++) {
+    const a = boundary[i];
+    const b = boundary[(i + 1) % n];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const lenSq = dx * dx + dy * dy;
+    const t =
+      lenSq > 1e-6 ? Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / lenSq)) : 0;
+    const px = a[0] + t * dx;
+    const py = a[1] + t * dy;
+    const d = Math.hypot(pt[0] - px, pt[1] - py);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/**
+ * 为内部 Voronoi 断裂边注入有机锯齿微折线（参考真实瓷片断裂，每片自然呈现 10~18 边多边形）
+ * 同一条内部共享边由规范端点键缓存，确保相邻两片碎片使用完全镜像一致的锯齿边、无缝咬合！
+ */
+function applyOrganicCeramicFracture(
+  polygons: Polygon[],
+  boundary: Polygon,
+  rng: () => number
+): Polygon[] {
+  const edgeCache = new Map<string, Vec2[]>();
+  const q = (v: number) => Math.round(v * 2); // 0.5px 量化网格保证相邻共享边命中同一缓存键
+
+  const getFracturedInteriorPoints = (a: Vec2, b: Vec2): Vec2[] => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 16) return [a];
+
+    // 仅对内部断裂边添加瓷片锯齿，保留外轮廓器物线条光滑真实
+    const mid: Vec2 = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+    if (distPointToPolygonBoundary(mid, boundary) < 2.2) {
+      return [a];
+    }
+
+    const ka = `${q(a[0])},${q(a[1])}`;
+    const kb = `${q(b[0])},${q(b[1])}`;
+    const forward = ka < kb;
+    const key = forward ? `${ka}|${kb}` : `${kb}|${ka}`;
+
+    let innerPts = edgeCache.get(key);
+    if (!innerPts) {
+      const p0 = forward ? a : b;
+      const p1 = forward ? b : a;
+      const dx = p1[0] - p0[0];
+      const dy = p1[1] - p0[1];
+      const segLen = Math.hypot(dx, dy) || 1;
+      const nx = -dy / segLen;
+      const ny = dx / segLen;
+
+      // 依边长动态生成 1~3 个有机折点，形成逼真瓷片断口（避免尖刺自交）
+      const kinkCount = segLen >= 58 ? 3 : segLen >= 30 ? 2 : 1;
+      const maxAmp = Math.min(7.5, segLen * 0.11);
+      const pts: Vec2[] = [];
+      for (let k = 1; k <= kinkCount; k++) {
+        const baseT = k / (kinkCount + 1);
+        const jitterT = (rng() - 0.5) * (0.3 / (kinkCount + 1));
+        const t = Math.max(0.18, Math.min(0.82, baseT + jitterT));
+        const sign = k % 2 === 0 ? 1 : -1;
+        const amp = (0.45 + rng() * 0.55) * maxAmp * sign * (rng() < 0.25 ? -1 : 1);
+        const cand: Vec2 = [p0[0] + dx * t + nx * amp, p0[1] + dy * t + ny * amp];
+        // 避免锯齿顶点跑出异形器物边界之外
+        if (pointInPolygon(cand, boundary)) {
+          pts.push(cand);
+        }
+      }
+      innerPts = pts;
+      edgeCache.set(key, innerPts);
+    }
+
+    return forward ? [a, ...innerPts] : [a, ...[...innerPts].reverse()];
+  };
+
+  return polygons.map((poly) => {
+    const out: Polygon = [];
+    const n = poly.length;
+    for (let i = 0; i < n; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % n];
+      out.push(...getFracturedInteriorPoints(a, b));
+    }
+    const clean = ensurePositiveArea(removeDuplicateConsecutive(out, 0.35));
+    return clean.length >= 3 ? clean : poly;
+  });
+}
+
 export interface ShatterOptions {
   width: number;
   height: number;
@@ -382,6 +474,9 @@ export function generateVoronoiShatter(options: ShatterOptions): ShatterResult {
   const avgArea = totalArea / Math.max(1, targetCount);
   const minShardArea = Math.max(avgArea * 0.32, Math.min(avgArea * 0.45, 420));
   rawPolygons = mergeTinyShards(rawPolygons, minShardArea);
+
+  // 为所有内部断裂边注入镜像一致的有机瓷片锯齿折点（多边形边数自然丰富，如图 2）
+  rawPolygons = applyOrganicCeramicFracture(rawPolygons, boundary, rng);
 
   const fragments: FragmentData[] = rawPolygons.map((polygon, id) => {
     const clean = ensurePositiveArea(polygon);

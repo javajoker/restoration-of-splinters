@@ -16,6 +16,20 @@ export interface TablePreset {
 }
 
 export const TABLE_PRESETS: Record<TableMaterialId, TablePreset> = {
+  xuanpaper: {
+    id: 'xuanpaper',
+    name: '古宣素案（青花雅笺）',
+    shortName: '古宣素案',
+    description: '温润米白宣纸素案，四角浅青折枝花影，清晰衬托古瓷纹饰与釉彩',
+    baseColor: '#F5F0E3',
+    vignetteColor: '#E5DCC6',
+    accentColor: '#C5D1DA',
+    grainAlpha: 0.14,
+    bounceMultiplier: 0.88,
+    slideDamping: 0.9,
+    impactFilterFreqHz: 680,
+    ceramicRingGain: 1.0,
+  },
   rosewood: {
     id: 'rosewood',
     name: '仿宋代紫檀木案',
@@ -61,11 +75,12 @@ export const TABLE_PRESETS: Record<TableMaterialId, TablePreset> = {
 };
 
 export const TABLE_PRESET_LIST: readonly TablePreset[] = [
+  TABLE_PRESETS.xuanpaper,
   TABLE_PRESETS.rosewood,
   TABLE_PRESETS.basalt,
   TABLE_PRESETS.velvet,
 ];
 
 export function getTablePreset(id: TableMaterialId): TablePreset {
-  return TABLE_PRESETS[id] ?? TABLE_PRESETS.rosewood;
+  return TABLE_PRESETS[id] ?? TABLE_PRESETS.xuanpaper;
 }

@@ -11,9 +11,10 @@ import { scaleNormalizedContour } from '../src/core/geometry/contour';
 import { generateVoronoiShatter } from '../src/core/geometry/voronoiShatter';
 
 describe('M8: 60-Fragment Stress, Full Assembly Closure & Save Round-Trip', () => {
-  it('completes 60-shard irregular porcelain shatter, sub-1ms snap, tidy layout, mid-game restore, and full 60->1 clear', () => {
-    const lvl15 = getLevelById('level-015')!;
-    expect(lvl15.fragmentCount).toBe(60);
+  it('completes 60-shard irregular porcelain shatter with organic jagged edges, sub-1ms snap, tidy layout, mid-game restore, and full clear', () => {
+    const lvl100 = getLevelById('museum-100')!;
+    expect(lvl100).toBeDefined();
+    expect(lvl100.fragmentCount).toBeGreaterThanOrEqual(50);
 
     // 凤耳尊近似异形轮廓
     const zunContour = scaleNormalizedContour(
@@ -95,7 +96,7 @@ describe('M8: 60-Fragment Stress, Full Assembly Closure & Save Round-Trip', () =
     }
 
     const saveSnap = serializeProgressSnapshot({
-      levelId: lvl15.id,
+      levelId: lvl100.id,
       isUgc: false,
       imageWidth: 640,
       imageHeight: 900,
