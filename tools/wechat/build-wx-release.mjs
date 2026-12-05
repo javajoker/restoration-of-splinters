@@ -226,6 +226,7 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
   // 3. 全量 500 关统一转码为微信真机 100% 兼容的 PNG（去底器物）/ JPG（画作），彻底告别 WebP！
   const packRanges = buildPackRanges(allLevels.length);
   const packsMeta = [];
+  const metaZipEntries = [];
   let bundledPackPayload = null;
   let totalZipBytes = 0;
 
@@ -323,6 +324,12 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
 
     if (bundled) {
       bundledPackPayload = payload;
+    } else {
+      metaZipEntries.push({
+        name: packFileName,
+        data: Buffer.from(packJsonStr, 'utf8'),
+        compress: true,
+      });
     }
 
     let bundleUrl;
@@ -362,6 +369,15 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
     });
   }
 
+  // 3.5 生成全量远程目录元数据压缩包（packs/catalog-all.vX.Y.Z.zip），ZIP 模式下检查更新仅需 1 次压缩包请求！
+  const metaZipBuf = createZipBuffer(metaZipEntries);
+  const metaZipName = `catalog-all.v${catalogVersion}.zip`;
+  const metaBundleUrl = `packs/${metaZipName}`;
+  const metaBundleSha256 = sha256Short(metaZipBuf);
+  const metaBundleSizeBytes = metaZipBuf.length;
+  await fs.writeFile(path.join(cdnPacksDir, metaZipName), metaZipBuf);
+  await fs.writeFile(path.join(publicCdnPacksDir, metaZipName), metaZipBuf);
+
   // 4. 生成动态版本索引 catalog.index.json
   const remotePackIds = packsMeta.filter((p) => !p.bundled).map((p) => p.packId);
   const catalogIndex = {
@@ -372,6 +388,9 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
     cdnBaseUrl,
     bundledCount: BUNDLED_COUNT,
     totalLevels: allLevels.length,
+    metaBundleUrl,
+    metaBundleSha256,
+    metaBundleSizeBytes,
     packs: packsMeta,
     deltas: [
       {

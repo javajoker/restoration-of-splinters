@@ -2,10 +2,13 @@
   "schemaVersion": 1,
   "catalogVersion": "1.1.0",
   "minClientVersion": "1.0.0",
-  "generatedAt": "2026-12-05T18:23:41.655Z",
+  "generatedAt": "2026-12-05T18:42:49.505Z",
   "cdnBaseUrl": ".",
   "bundledCount": 20,
   "totalLevels": 500,
+  "metaBundleUrl": "packs/catalog-all.v1.1.0.zip",
+  "metaBundleSha256": "95a5ca4462759e3c",
+  "metaBundleSizeBytes": 148430,
   "packs": [
     {
       "packId": "pack-001-020",

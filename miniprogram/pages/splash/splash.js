@@ -67,11 +67,14 @@ Page({
     app.globalData.lastSyncSummary = result;
 
     const meta = catalogManager.getCatalogMeta();
+    const modeName = result.mode === 'single' ? '索引-单文件模式' : '分包压缩包 ZIP 模式';
     const detail = result.offline
-      ? '无法连接 CDN，已启用主包内置 20 关离线可玩模式'
+      ? '无法连接 CDN，已启用主包内置与本地缓存离线可玩模式'
       : result.upToDate
-      ? '本地分包校验一致，本次 0 字节增量跳过'
-      : `本次增量更新 ${result.downloadedPackCount} 个分包（${(result.downloadedBytes / 1024).toFixed(1)} KB）`;
+      ? `${modeName}：本地版本一致，本次 0 字节增量跳过`
+      : result.mode === 'zip'
+      ? `${modeName}：1 个目录压缩包同步完成（${(result.downloadedBytes / 1024).toFixed(1)} KB）`
+      : `${modeName}：本次增量更新 ${result.downloadedPackCount} 个分包（${(result.downloadedBytes / 1024).toFixed(1)} KB）`;
 
     this.setData({
       percent: 100,

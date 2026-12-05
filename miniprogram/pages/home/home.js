@@ -84,8 +84,15 @@ Page({
 
     const slice = this._filteredLevels.slice(0, this._displayLimit).map((lvl) => {
       const cacheStatus = catalogManager.getLevelCacheStatus(lvl);
+      const isZip = this.data.config.cdn_download_mode !== 'single';
       const cacheLabel =
-        cacheStatus === 'bundled' ? '内置' : cacheStatus === 'cached' ? '已缓存' : '云端';
+        cacheStatus === 'bundled'
+          ? '内置'
+          : cacheStatus === 'cached'
+          ? '已缓存'
+          : isZip
+          ? 'ZIP'
+          : '云端';
       const rec = galleryMap[lvl.id];
       const cleared = !!rec;
       const bestStars = rec ? rec.bestStars || 1 : 0;
@@ -95,6 +102,15 @@ Page({
           ? `${Math.floor(bestSec / 60)}分${String(bestSec % 60).padStart(2, '0')}秒`
           : `${bestSec}秒`;
       const isPainting = lvl.category === 'painting' || lvl.category === 'oil';
+      const packMeta = lvl.packId ? catalogManager.getPackMeta(lvl.packId) : null;
+      const packRangeText =
+        packMeta && Array.isArray(packMeta.range)
+          ? `第 ${packMeta.range[0]}–${packMeta.range[1]} 关`
+          : lvl.packId || '云端分包';
+      const packSizeText =
+        packMeta && packMeta.bundleSizeBytes
+          ? `点击按需解压 · ${(packMeta.bundleSizeBytes / (1024 * 1024)).toFixed(1)} MB`
+          : '点击按需下载离线包';
       return {
         id: lvl.id,
         order: lvl.order,
@@ -104,6 +120,8 @@ Page({
         pieceCount: lvl.fragmentCount || 12,
         kind: isPainting ? 'painting' : 'ceramic',
         displayThumb: catalogManager.getThumbUrl(lvl),
+        packRangeText,
+        packSizeText,
         cacheStatus,
         cacheLabel,
         cleared,
@@ -168,8 +186,12 @@ Page({
   async checkIncrementalUpdate() {
     if (this.data.syncing) return;
     audio.playClick();
+    const isZip = this.data.config.cdn_download_mode !== 'single';
     this.setData({ syncing: true });
-    wx.showLoading({ title: '核对动态版本…', mask: false });
+    wx.showLoading({
+      title: isZip ? 'ZIP 模式核对更新…' : '单文件模式核对更新…',
+      mask: false,
+    });
 
     const res = await catalogManager.syncCatalog();
     wx.hideLoading();
@@ -179,10 +201,21 @@ Page({
     if (res.offline) {
       wx.showToast({ title: '离线模式，使用本地馆藏', icon: 'none' });
     } else if (res.upToDate) {
-      wx.showToast({ title: `已是最新 v${res.catalogVersion}`, icon: 'success' });
+      wx.showToast({
+        title: `${isZip ? 'ZIP' : '单文件'}已是最新 v${res.catalogVersion}`,
+        icon: 'success',
+      });
+    } else if (isZip) {
+      wx.showToast({
+        title:
+          res.updatedBundleCount > 0
+            ? `ZIP 增量更新 ${res.updatedBundleCount} 章完成`
+            : `ZIP 目录 v${res.catalogVersion} 同步完成`,
+        icon: 'success',
+      });
     } else {
       wx.showToast({
-        title: `增量更新 ${res.downloadedPackCount} 包成功`,
+        title: `单文件增量更新 ${res.downloadedPackCount} 包`,
         icon: 'success',
       });
     }
@@ -235,9 +268,9 @@ Page({
     audio.playClick();
     const mode = e.currentTarget.dataset.mode === 'single' ? 'single' : 'zip';
     const next = storage.saveConfig({ cdn_download_mode: mode });
-    this.setData({ config: next });
+    this.setData({ config: next }, () => this.applyFilter(false));
     wx.showToast({
-      title: mode === 'zip' ? '已切换：按需分包压缩包模式' : '已切换：单关按需缓存模式',
+      title: mode === 'zip' ? '已切换：分包压缩包 ZIP 模式' : '已切换：索引-单文件模式',
       icon: 'none',
     });
   },

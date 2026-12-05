@@ -15,7 +15,7 @@
   <view class="meta-banner glass-panel">
     <view class="meta-info">
       <text class="meta-title">博物馆修复馆藏 · 已修复 {{clearedCount}} / {{totalLevels}} 关</text>
-      <text class="meta-sub">已离线可用 {{offlineReadyCount}} 关（内置 {{bundledCount}} · 按需 ZIP 缓存）</text>
+      <text class="meta-sub">已离线 {{offlineReadyCount}} 关 · 当前模式：{{config.cdn_download_mode === 'single' ? '索引-单文件' : '按需分包 ZIP'}}</text>
     </view>
     <view class="sync-pill" bindtap="checkIncrementalUpdate">
       {{syncing ? '同步中…' : '检查更新'}}
@@ -67,13 +67,19 @@
         data-id="{{item.id}}"
         bindtap="onOpenLevel"
       >
-        <view class="thumb-wrap">
+        <view class="thumb-wrap {{item.displayThumb ? '' : 'zip-placeholder-wrap'}}">
           <image
+            wx:if="{{item.displayThumb}}"
             class="thumb-img {{item.kind === 'painting' ? 'cover' : 'contain'}}"
             src="{{item.displayThumb}}"
             mode="{{item.kind === 'painting' ? 'aspectFill' : 'aspectFit'}}"
             lazy-load="true"
           />
+          <view class="zip-placeholder" wx:else>
+            <text class="zip-ph-badge">ZIP 离线包</text>
+            <text class="zip-ph-range">{{item.packRangeText}}</text>
+            <text class="zip-ph-size">{{item.packSizeText}}</text>
+          </view>
           <view class="order-tag">No.{{item.orderText}}</view>
           <view class="source-tag tag-pill tag-{{item.cacheStatus}}">{{item.cacheLabel}}</view>
           <view class="cleared-ribbon" wx:if="{{item.cleared}}">✓ 已修复</view>
@@ -161,21 +167,21 @@
       </view>
 
       <view class="setting-section">
-        <text class="setting-label">CDN 按需更新模式（版本增量加载）</text>
+        <text class="setting-label">缓存与检查更新模式</text>
         <view class="table-grid">
           <view
             class="table-chip {{config.cdn_download_mode !== 'single' ? 'active' : ''}}"
             data-mode="zip"
             bindtap="onSelectDownloadMode"
           >
-            分包压缩包 ZIP（推荐·含缩略图）
+            分包压缩包 ZIP（整章离线）
           </view>
           <view
             class="table-chip {{config.cdn_download_mode === 'single' ? 'active' : ''}}"
             data-mode="single"
             bindtap="onSelectDownloadMode"
           >
-            单关按需缓存
+            索引-单文件（按需单关）
           </view>
         </view>
       </view>

@@ -66,6 +66,10 @@ export interface VersionedCatalogIndex {
   totalLevels: number;
   packs: LevelPackMeta[];
   deltas: CatalogDeltaEntry[];
+  /** 可选：全量目录元数据压缩包（ZIP 模式一次拉取全部目录清单，避免 N 次单文件 JSON 请求） */
+  metaBundleUrl?: string;
+  metaBundleSha256?: string;
+  metaBundleSizeBytes?: number;
 }
 
 /**

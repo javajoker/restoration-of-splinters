@@ -5,6 +5,7 @@ const storage = require('./storage');
 
 const CATALOG_STATE_KEY = 'splinters_wx_catalog_state_v3';
 const CACHE_DIR = `${wx.env.USER_DATA_PATH}/splinters_cache`;
+const META_DIR = `${wx.env.USER_DATA_PATH}/splinters_meta`;
 const PKG_MIRROR_DIR = `${wx.env.USER_DATA_PATH}/splinters_pkg_v2`;
 
 let catalogState = null;
@@ -28,6 +29,7 @@ function ensureDir(dirPath) {
 
 function ensureCacheDir() {
   ensureDir(CACHE_DIR);
+  ensureDir(META_DIR);
   ensureDir(PKG_MIRROR_DIR);
 }
 
@@ -68,6 +70,11 @@ function fileExists(filePath) {
 function isBundledLevel(level) {
   if (!level) return false;
   return Boolean(level.bundled && String(level.imageUrl || '').startsWith('assets/bundled/'));
+}
+
+function isZipMode() {
+  const cfg = storage.loadConfig();
+  return cfg.cdn_download_mode !== 'single';
 }
 
 function rebuildLevelIndex() {
@@ -119,7 +126,6 @@ function initLocalBaseline() {
     catalogState = createBaselineState();
   }
 
-  // 始终确保前 20 关主包内置基线指向本地 assets/bundled/，绝不受旧缓存或 CDN 未开启影响
   catalogState.installedPacks[bundledPack.packId] = {
     version: bundledPack.version,
     sha256: bundledPack.sha256,
@@ -208,12 +214,6 @@ function evictOlderVersionForLevel(level) {
   }
 }
 
-/**
- * 安卓/iOS 真机通用主包图片安全落盘解析器：
- * 在安卓微信真机上，Canvas 2D 的 canvas.createImage().src 直接传 "/assets/..." 容易解码失败；
- * 通过 FileSystemManager 将主包内静态资源一次性镜像至 USER_DATA_PATH（wxfile://usr/...），
- * 即可在无网/无 CDN 条件下 100% 离线秒开！
- */
 function resolvePackageAssetToUserPath(pkgRelPath) {
   ensureCacheDir();
   const noLead = String(pkgRelPath || '').replace(/^\/+/, '');
@@ -233,14 +233,102 @@ function resolvePackageAssetToUserPath(pkgRelPath) {
         return mirrorPath;
       }
     } catch {
-      // 尝试下一种路径格式
+      // try next format
     }
   }
   return `/${noLead}`;
 }
 
 /**
- * 动态版本增量目录同步（轻量元数据同步；实际大体积图片采用按需 ZIP 压缩包或单关下载）
+ * 通过 1 个目录元数据 ZIP 压缩包一次性拉取所有变更分包的 JSON（避免 N 次单文件请求！）
+ */
+function downloadAndExtractMetaBundle(cdnBase, remoteIndex, packsToDownload, onProgress) {
+  return new Promise((resolve, reject) => {
+    const zipUrl = core.resolveVersionedAssetUrl(
+      cdnBase,
+      remoteIndex.metaBundleUrl,
+      remoteIndex.catalogVersion
+    );
+    const totalBytes = remoteIndex.metaBundleSizeBytes || 0;
+
+    if (typeof onProgress === 'function') {
+      onProgress({
+        phase: 'packs',
+        percent: 32,
+        message: `ZIP 模式：正在拉取全量目录压缩包 (v${remoteIndex.catalogVersion})…`,
+        loadedPacks: 0,
+        totalPacks: packsToDownload.length,
+        loadedBytes: 0,
+        totalBytes,
+      });
+    }
+
+    const task = wx.downloadFile({
+      url: zipUrl,
+      timeout: 20000,
+      success(res) {
+        if (res.statusCode !== 200 || !res.tempFilePath) {
+          reject(new Error(`目录压缩包下载失败 (HTTP ${res.statusCode})`));
+          return;
+        }
+        ensureCacheDir();
+        const fs = wx.getFileSystemManager();
+        fs.unzip({
+          zipFilePath: res.tempFilePath,
+          targetPath: META_DIR,
+          success() {
+            try {
+              const payloads = [];
+              for (const meta of packsToDownload) {
+                const fname = String(meta.url || '').split('/').pop();
+                const jsonText = fs.readFileSync(`${META_DIR}/${fname}`, 'utf8');
+                payloads.push(JSON.parse(jsonText));
+              }
+              try {
+                fs.unlinkSync(res.tempFilePath);
+              } catch {
+                // ignore
+              }
+              resolve({
+                payloads,
+                downloadedBytes: totalBytes || 0,
+              });
+            } catch (readErr) {
+              reject(new Error(`解析目录压缩包失败: ${readErr.message || readErr}`));
+            }
+          },
+          fail(err) {
+            reject(new Error(err && err.errMsg ? `解压目录压缩包失败: ${err.errMsg}` : '解压失败'));
+          },
+        });
+      },
+      fail(err) {
+        reject(new Error(err && err.errMsg ? err.errMsg : '网络异常，无法下载目录压缩包'));
+      },
+    });
+
+    if (task && typeof task.onProgressUpdate === 'function' && typeof onProgress === 'function') {
+      task.onProgressUpdate((p) => {
+        const pct = Math.max(32, Math.min(84, 32 + Math.round((p.progress || 0) * 0.52)));
+        onProgress({
+          phase: 'packs',
+          percent: pct,
+          message: `ZIP 模式：正在下载目录压缩包 (${p.progress || 0}%)…`,
+          loadedPacks: 0,
+          totalPacks: packsToDownload.length,
+          loadedBytes: p.totalBytesWritten || 0,
+          totalBytes: p.totalBytesExpectedToWrite || totalBytes,
+        });
+      });
+    }
+  });
+}
+
+/**
+ * 动态版本增量目录同步：
+ * - ZIP 模式下（默认）：仅请求 catalog.index.json + 1 个 catalog-all.vX.Y.Z.zip（零单文件 JSON 轮询！），
+ *   并对已下载到本地的分包 ZIP 自动做版本/SHA-256 增量升级；
+ * - 单关模式下：仅按需拉取变更分包的 JSON。
  */
 async function syncCatalog(onProgress) {
   initLocalBaseline();
@@ -294,11 +382,11 @@ async function syncCatalog(onProgress) {
       catalogVersion: catalogState.catalogVersion,
       totalLevels: allLevelsCache.length,
       downloadedPackCount: 0,
+      updatedBundleCount: 0,
       downloadedBytes: 0,
     };
   }
 
-  // 记录每个分包的最新 ZIP 压缩包元信息（供后续按需 ZIP 增量更新判断）
   const nextPacksMeta = {};
   remoteIndex.packs.forEach((p) => {
     nextPacksMeta[p.packId] = p;
@@ -306,99 +394,127 @@ async function syncCatalog(onProgress) {
   catalogState.packsMeta = nextPacksMeta;
 
   const plan = core.computeIncrementalSyncPlan(catalogState, remoteIndex);
-  if (plan.upToDate) {
-    persistState();
-    emit({
-      phase: 'done',
-      percent: 100,
-      message: `馆藏目录已是最新 v${remoteIndex.catalogVersion}（共 ${allLevelsCache.length} 关，0 字节增量）`,
-      loadedPacks: 0,
-      totalPacks: 0,
-      loadedBytes: 0,
-      totalBytes: 0,
-    });
-    return {
-      ok: true,
-      offline: false,
-      upToDate: true,
-      catalogVersion: remoteIndex.catalogVersion,
-      totalLevels: allLevelsCache.length,
-      downloadedPackCount: 0,
-      downloadedBytes: 0,
-    };
-  }
-
-  const totalPacks = plan.packsToDownload.length;
-  const totalBytes = Math.max(1, plan.totalDownloadBytes);
+  let downloadedPackCount = 0;
   let loadedBytes = 0;
-  const downloadedPacks = [];
+  let invalidatedCount = 0;
 
-  for (let i = 0; i < totalPacks; i++) {
-    const meta = plan.packsToDownload[i];
-    const packUrl = core.resolveVersionedAssetUrl(cdnBase, meta.url, meta.version);
-    const pctBefore = 25 + Math.round((i / Math.max(1, totalPacks)) * 68);
-    emit({
-      phase: 'packs',
-      percent: pctBefore,
-      message: `增量同步目录分包 ${meta.packId} (v${meta.version} · ${i + 1}/${totalPacks})…`,
-      loadedPacks: i,
-      totalPacks,
-      loadedBytes,
-      totalBytes,
-    });
+  if (!plan.upToDate) {
+    const totalPacks = plan.packsToDownload.length;
+    let downloadedPacks = [];
 
-    const payload = await requestJson(packUrl, 12000);
-    downloadedPacks.push(payload);
-    loadedBytes += meta.sizeBytes || 0;
+    // ZIP 模式：通过单个 catalog-all.vX.Y.Z.zip 一次完成全部目录更新（绝不发 24 次单文件 JSON 请求！）
+    if (isZipMode() && remoteIndex.metaBundleUrl && totalPacks > 0) {
+      const zipRes = await downloadAndExtractMetaBundle(
+        cdnBase,
+        remoteIndex,
+        plan.packsToDownload,
+        emit
+      );
+      downloadedPacks = zipRes.payloads;
+      loadedBytes += zipRes.downloadedBytes;
+      downloadedPackCount = totalPacks;
+    } else {
+      const totalBytes = Math.max(1, plan.totalDownloadBytes);
+      for (let i = 0; i < totalPacks; i++) {
+        const meta = plan.packsToDownload[i];
+        const packUrl = core.resolveVersionedAssetUrl(cdnBase, meta.url, meta.version);
+        const pctBefore = 25 + Math.round((i / Math.max(1, totalPacks)) * 60);
+        emit({
+          phase: 'packs',
+          percent: pctBefore,
+          message: `单文件模式：同步分包 ${meta.packId} (v${meta.version} · ${i + 1}/${totalPacks})…`,
+          loadedPacks: i,
+          totalPacks,
+          loadedBytes,
+          totalBytes,
+        });
 
-    const pctAfter = 25 + Math.round(((i + 1) / Math.max(1, totalPacks)) * 68);
-    emit({
-      phase: 'packs',
-      percent: pctAfter,
-      message: `已同步分包目录 ${meta.packId}（${i + 1}/${totalPacks}）`,
-      loadedPacks: i + 1,
-      totalPacks,
-      loadedBytes,
-      totalBytes,
-    });
+        const payload = await requestJson(packUrl, 12000);
+        downloadedPacks.push(payload);
+        loadedBytes += meta.sizeBytes || 0;
+        downloadedPackCount++;
+      }
+    }
+
+    const applied = core.applyIncrementalPacks(catalogState, remoteIndex, downloadedPacks, plan);
+    catalogState = {
+      ...applied.nextState,
+      packsMeta: nextPacksMeta,
+      extractedBundles: catalogState.extractedBundles || {},
+    };
+    catalogState.installedPacks[bundledPack.packId] = {
+      version: bundledPack.version,
+      sha256: bundledPack.sha256,
+      levels: bundledPack.levels,
+    };
+    invalidatedCount = applied.invalidatedLevelIds.length;
+    evictInvalidatedImages(applied.invalidatedLevelIds);
+    persistState();
+    rebuildLevelIndex();
+  } else {
+    persistState();
   }
 
-  const applied = core.applyIncrementalPacks(catalogState, remoteIndex, downloadedPacks, plan);
-  catalogState = {
-    ...applied.nextState,
-    packsMeta: nextPacksMeta,
-    extractedBundles: catalogState.extractedBundles || {},
-  };
-  // 确保前 20 关始终保持主包本地引用
-  catalogState.installedPacks[bundledPack.packId] = {
-    version: bundledPack.version,
-    sha256: bundledPack.sha256,
-    levels: bundledPack.levels,
-  };
+  // ZIP 模式下检查：本地已解压缓存的章节 ZIP 若远端版本号或 bundleSha256 变更，自动增量更新对应 ZIP！
+  let updatedBundleCount = 0;
+  if (isZipMode() && catalogState.extractedBundles) {
+    const outdatedPacks = Object.keys(catalogState.extractedBundles)
+      .map((pid) => ({
+        meta: nextPacksMeta[pid],
+        local: catalogState.extractedBundles[pid],
+      }))
+      .filter(
+        ({ meta, local }) =>
+          meta &&
+          meta.bundleUrl &&
+          local &&
+          (local.version !== meta.version ||
+            (meta.bundleSha256 && local.bundleSha256 !== meta.bundleSha256))
+      );
 
-  persistState();
-  rebuildLevelIndex();
-  evictInvalidatedImages(applied.invalidatedLevelIds);
+    for (let i = 0; i < outdatedPacks.length; i++) {
+      const { meta } = outdatedPacks[i];
+      emit({
+        phase: 'packs',
+        percent: 86 + Math.round((i / Math.max(1, outdatedPacks.length)) * 12),
+        message: `正在增量更新已缓存章节 ZIP：${meta.packId} (v${meta.version})…`,
+        loadedPacks: i,
+        totalPacks: outdatedPacks.length,
+        loadedBytes,
+        totalBytes: loadedBytes + (meta.bundleSizeBytes || 0),
+      });
+      await downloadAndUnzipPack(meta);
+      loadedBytes += meta.bundleSizeBytes || 0;
+      updatedBundleCount++;
+    }
+  }
 
+  const trulyUpToDate = plan.upToDate && updatedBundleCount === 0;
   emit({
     phase: 'done',
     percent: 100,
-    message: `增量更新完成！目录 v${catalogState.catalogVersion}（共 ${allLevelsCache.length} 关，按需 ZIP 缓存）`,
-    loadedPacks: totalPacks,
-    totalPacks,
+    message: trulyUpToDate
+      ? `馆藏目录已是最新 v${catalogState.catalogVersion}（共 ${allLevelsCache.length} 关，0 字节增量）`
+      : isZipMode()
+      ? `ZIP 增量同步完成！v${catalogState.catalogVersion}（目录 1 包${updatedBundleCount > 0 ? ` + 更新 ${updatedBundleCount} 个章节 ZIP` : ' · 章节按需 ZIP 加载'}）`
+      : `增量更新完成！目录 v${catalogState.catalogVersion}（共 ${allLevelsCache.length} 关）`,
+    loadedPacks: downloadedPackCount,
+    totalPacks: downloadedPackCount,
     loadedBytes,
-    totalBytes,
+    totalBytes: loadedBytes,
   });
 
   return {
     ok: true,
     offline: false,
-    upToDate: false,
+    upToDate: trulyUpToDate,
+    mode: isZipMode() ? 'zip' : 'single',
     catalogVersion: catalogState.catalogVersion,
     totalLevels: allLevelsCache.length,
-    downloadedPackCount: totalPacks,
+    downloadedPackCount,
+    updatedBundleCount,
     downloadedBytes: loadedBytes,
-    invalidatedCount: applied.invalidatedLevelIds.length,
+    invalidatedCount,
   };
 }
 
@@ -410,6 +526,11 @@ function getAllLevels() {
 function getLevelById(id) {
   initLocalBaseline();
   return levelByIdMap.get(id) || null;
+}
+
+function getPackMeta(packId) {
+  initLocalBaseline();
+  return (catalogState.packsMeta && catalogState.packsMeta[packId]) || null;
 }
 
 function getOfflineReadyCount() {
@@ -440,10 +561,6 @@ function getCatalogMeta() {
 function getLevelCacheStatus(level) {
   if (!level) return 'cloud';
   if (isBundledLevel(level)) return 'bundled';
-  // 只有主图与缩略图均落地本地缓存，才标记为“已缓存（可完全离线）”
-  if (fileExists(getCachedMainPath(level)) && fileExists(getCachedThumbPath(level))) {
-    return 'cached';
-  }
   if (fileExists(getCachedMainPath(level))) {
     return 'cached';
   }
@@ -451,7 +568,12 @@ function getLevelCacheStatus(level) {
 }
 
 /**
- * 缩略图路径：优先主包内置 -> 本地磁盘离线缓存（支持真正离线浏览列表与珍宝阁） -> 远端 CDN URL
+ * 缩略图路径：
+ * - 主包内置：/assets/bundled/levels/...
+ * - 本地离线缓存命中：wxfile://usr/splinters_cache/...thumb.{png,jpg}
+ * - 未缓存远程关卡：
+ *   * ZIP 模式下返回空字符串 ''（杜绝列表滚动触发几十个单文件缩略图 HTTP 请求，改由卡片显示 ZIP 分包待下载态，解压后全章节离线秒显！）
+ *   * 单文件模式下按需返回版本化 CDN 缩略图 URL
  */
 function getThumbUrl(level) {
   if (!level) return '';
@@ -465,6 +587,9 @@ function getThumbUrl(level) {
   const cachedMain = getCachedMainPath(level);
   if (fileExists(cachedMain)) {
     return cachedMain;
+  }
+  if (isZipMode()) {
+    return '';
   }
   const cdnBase = getCdnBaseUrl();
   return core.resolveVersionedAssetUrl(cdnBase, level.thumbUrl || level.imageUrl, level.assetVersion);
@@ -531,14 +656,13 @@ function downloadAndUnzipPack(packMeta, onProgress) {
           return;
         }
 
-        report(88, `正在解压 ${rangeLabel}（含全部高清图与缩略图）…`, 0, 0);
+        report(88, `正在解压 ${rangeLabel}（含全部 20 关高清图与缩略图）…`, 0, 0);
         ensureCacheDir();
         const fs = wx.getFileSystemManager();
         fs.unzip({
           zipFilePath: res.tempFilePath,
           targetPath: CACHE_DIR,
           success() {
-            // 清理该分包旧版本图片缓存，记录新版本号与指纹
             const installedPack = catalogState.installedPacks[packId];
             if (installedPack && Array.isArray(installedPack.levels)) {
               installedPack.levels.forEach((lvl) => evictOlderVersionForLevel(lvl));
@@ -554,7 +678,7 @@ function downloadAndUnzipPack(packMeta, onProgress) {
             try {
               fs.unlinkSync(res.tempFilePath);
             } catch {
-              // ignore temp cleanup error
+              // ignore
             }
 
             report(98, `${rangeLabel} 解压完成，已全部支持离线游玩`, 0, 0);
@@ -591,8 +715,21 @@ function downloadAndUnzipPack(packMeta, onProgress) {
   return job;
 }
 
+async function downloadPackZipById(packId, onProgress) {
+  initLocalBaseline();
+  const meta = getPackMeta(packId);
+  if (!meta || !meta.bundleUrl) {
+    throw new Error(`分包 ${packId} 缺少 ZIP 压缩包信息，请先检查更新`);
+  }
+  return downloadAndUnzipPack(meta, onProgress);
+}
+
 /**
- * 加载单个关卡资源（支持：主包离线秒开、本地全离线缓存秒开、按需 ZIP 增量分包解压、单关主图+缩略图缓存回退）
+ * 加载单个关卡资源：
+ * - 主包 1~20 关：镜像至 USER_DATA_PATH 离线秒开；
+ * - 本地已缓存最新版本：离线秒开；
+ * - ZIP 模式下：严格按需下载并解压本章节 20 关 ZIP 压缩包（含主图 + 缩略图，绝不发单文件图片请求）；
+ * - 单关模式下：按需下载该关主图与缩略图并持久化缓存。
  */
 async function ensureLevelImage(level, onProgress) {
   initLocalBaseline();
@@ -602,7 +739,6 @@ async function ensureLevelImage(level, onProgress) {
     }
   };
 
-  // 1. 主包内置前 20 关：镜像至 USER_DATA_PATH，确保安卓/iOS 真机完全离线 0ms 可用！
   if (isBundledLevel(level)) {
     const safePath = resolvePackageAssetToUserPath(level.imageUrl);
     report(100, '内置主包离线资源秒开', 0, 0);
@@ -614,7 +750,7 @@ async function ensureLevelImage(level, onProgress) {
 
   const cachedMain = getCachedMainPath(level);
   const cachedThumb = getCachedThumbPath(level);
-  const packMeta = (catalogState.packsMeta && catalogState.packsMeta[level.packId]) || null;
+  const packMeta = getPackMeta(level.packId);
   const extractedInfo =
     (catalogState.extractedBundles && catalogState.extractedBundles[level.packId]) || null;
   const bundleNeedsVersionUpdate =
@@ -624,10 +760,8 @@ async function ensureLevelImage(level, onProgress) {
     (extractedInfo.version !== packMeta.version ||
       (packMeta.bundleSha256 && extractedInfo.bundleSha256 !== packMeta.bundleSha256));
 
-  // 2. 本地已缓存最新版本（且未检测到该分包有新版本更新）：直接离线秒开！
   if (fileExists(cachedMain) && !bundleNeedsVersionUpdate) {
-    // 若仅有主图而缺缩略图且在线，后台静默补齐缩略图以保证彻底离线可用
-    if (!fileExists(cachedThumb) && level.thumbUrl) {
+    if (!isZipMode() && !fileExists(cachedThumb) && level.thumbUrl) {
       const thumbRemote = core.resolveVersionedAssetUrl(
         getCdnBaseUrl(),
         level.thumbUrl,
@@ -642,20 +776,19 @@ async function ensureLevelImage(level, onProgress) {
     };
   }
 
-  // 3. 按需 CDN 压缩包模式（默认）：一次下载解压本章节 20 关全部高清图 + 缩略图，实现按版本增量离线缓存
-  const cfg = storage.loadConfig();
-  if (cfg.cdn_download_mode !== 'single' && packMeta && packMeta.bundleUrl) {
+  // ZIP 模式：严格通过章节 ZIP 压缩包一次性下载解压（零单图请求！）
+  if (isZipMode() && packMeta && packMeta.bundleUrl) {
     try {
       await downloadAndUnzipPack(packMeta, onProgress);
       if (fileExists(cachedMain)) {
-        report(100, '分包资源已缓存，后续 20 关均可离线畅玩', 0, 0);
+        report(100, '分包 ZIP 已离线缓存，本章节 20 关均可离线畅玩', 0, 0);
         return {
           localPath: cachedMain,
           source: 'zip',
         };
       }
+      throw new Error(`压缩包解压后未找到关卡主图 (${level.id})`);
     } catch (zipErr) {
-      // 若当前断网但本地仍有旧版主图缓存，则优雅降级继续离线可玩
       if (fileExists(cachedMain)) {
         report(100, '离线模式：使用本地已缓存版本', 0, 0);
         return {
@@ -663,12 +796,11 @@ async function ensureLevelImage(level, onProgress) {
           source: 'cached',
         };
       }
-      // 若 ZIP 失败则尝试单关回退下载
-      report(15, `压缩包不可用，切换单关按需下载…`, 0, 0);
+      throw zipErr;
     }
   }
 
-  // 4. 单关按需下载模式（同时缓存主图 + 缩略图，保证单关下载后同样可真正离线玩）
+  // 单关按需下载模式（同时缓存主图 + 缩略图）
   const cdnBase = getCdnBaseUrl();
   const mainUrl = core.resolveVersionedAssetUrl(cdnBase, level.imageUrl, level.assetVersion);
   report(8, '正在从 CDN 按需下载高清文物原图…', 0, 0);
@@ -704,19 +836,21 @@ async function ensureLevelImage(level, onProgress) {
 function clearImageCache() {
   const fs = wx.getFileSystemManager();
   let removed = 0;
-  try {
-    const files = fs.readdirSync(CACHE_DIR);
-    files.forEach((f) => {
-      try {
-        fs.unlinkSync(`${CACHE_DIR}/${f}`);
-        removed++;
-      } catch {
-        // ignore
-      }
-    });
-  } catch {
-    // ignore
-  }
+  [CACHE_DIR, META_DIR].forEach((dir) => {
+    try {
+      const files = fs.readdirSync(dir);
+      files.forEach((f) => {
+        try {
+          fs.unlinkSync(`${dir}/${f}`);
+          removed++;
+        } catch {
+          // ignore
+        }
+      });
+    } catch {
+      // ignore
+    }
+  });
   if (catalogState) {
     catalogState.extractedBundles = {};
     persistState();
@@ -729,10 +863,12 @@ module.exports = {
   syncCatalog,
   getAllLevels,
   getLevelById,
+  getPackMeta,
   getCatalogMeta,
   getLevelCacheStatus,
   getThumbUrl,
   ensureLevelImage,
+  downloadPackZipById,
   resolvePackageAssetToUserPath,
   clearImageCache,
 };

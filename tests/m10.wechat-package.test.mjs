@@ -62,6 +62,15 @@ describe('M10: WeChat Mini-Program Core Bundle, 20-Bundled Baseline, Splash Art 
     expect(remoteIndex.totalLevels).toBe(500);
     expect(remoteIndex.bundledCount).toBe(20);
     expect(remoteIndex.packs).toHaveLength(25);
+    expect(remoteIndex.metaBundleUrl).toMatch(/^packs\/catalog-all\.v.+\.zip$/);
+    expect(remoteIndex.metaBundleSha256).toHaveLength(16);
+
+    const metaZipPath = path.join(root, 'public/cdn', remoteIndex.metaBundleUrl);
+    expect(fs.existsSync(metaZipPath)).toBe(true);
+    const metaListing = execFileSync('unzip', ['-Z1', metaZipPath], { encoding: 'utf8' });
+    expect(metaListing).toContain('pack-021-040.v1.1.0.json');
+    expect(metaListing).toContain('pack-481-500.v1.1.0.json');
+    execFileSync('unzip', ['-t', '-q', metaZipPath]);
 
     const remotePacks = remoteIndex.packs.filter((p) => !p.bundled);
     expect(remotePacks).toHaveLength(24);

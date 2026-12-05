@@ -31,6 +31,7 @@
       >
         <view class="item-thumb-wrap">
           <image
+            wx:if="{{item.thumb}}"
             class="item-thumb {{item.kind === 'painting' ? 'cover' : 'contain'}}"
             src="{{item.thumb}}"
             mode="{{item.kind === 'painting' ? 'aspectFill' : 'aspectFit'}}"

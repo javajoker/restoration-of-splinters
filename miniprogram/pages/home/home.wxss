@@ -203,6 +203,41 @@
   overflow: hidden;
 }
 
+.thumb-wrap.zip-placeholder-wrap {
+  background: radial-gradient(circle at 50% 42%, #29221b 0%, #171310 100%);
+}
+
+.zip-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  padding: 20rpx;
+  text-align: center;
+}
+
+.zip-ph-badge {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #f0d278;
+  padding: 4rpx 16rpx;
+  border-radius: 999rpx;
+  background: rgba(212, 175, 55, 0.16);
+  border: 1rpx solid rgba(212, 175, 55, 0.42);
+}
+
+.zip-ph-range {
+  font-size: 23rpx;
+  color: #e8decb;
+  font-weight: 600;
+}
+
+.zip-ph-size {
+  font-size: 19rpx;
+  color: #9e9485;
+}
+
 .thumb-img {
   width: 86%;
   height: 86%;
