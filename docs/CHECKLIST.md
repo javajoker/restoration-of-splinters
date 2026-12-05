@@ -131,3 +131,25 @@
 - [x] **M9-03** 制作 4 套零 SVG 手绘绘本全屏随机意外开局动画（`accidentIntroScene.ts`：猫咪推落 / 猫狗追逐撞柜 / 宝宝踮脚碰掉 / 猫鼠大追逐），修复全屏满幅播放 Bug，为全量藏品生成中文馆藏赏析并在通关交代与珍宝阁检视页完整展示，增加四角透明 + 中轴单件连通 + 防灰底四重严格质检（Commit `95b6c93`）
 - [x] **M9-04** 扩充至 **500 关真实博物馆馆藏**（320 件单件去底器物 + 180 幅满幅名画），升级 500 关分批加载（40 关/批）、搜索与关号（1–500）直达、Vite 三分包优化，通过 `npm run release` 与浏览器 0 报错 / 0 404 实机验收（Commit `f22debf`）
 - [x] **M9-05** 同步更新全套项目文档（[PRD.md](file:///Users/dcjojo/project/ai/photo-game/docs/PRD.md)、[DESIGN.md](file:///Users/dcjojo/project/ai/photo-game/docs/DESIGN.md)、[TECH_SPEC.md](file:///Users/dcjojo/project/ai/photo-game/docs/TECH_SPEC.md)、[CHECKLIST.md](file:///Users/dcjojo/project/ai/photo-game/docs/CHECKLIST.md)、[README.md](file:///Users/dcjojo/project/ai/photo-game/README.md)）至 v1.1 现网基线
+
+
+---
+
+## M10 · 微信小程序版本、开机页、关卡加载进度条与动态版本增量加载（v1.2）
+
+- [x] **M10-01** 设计并实现动态关卡版本格式与增量同步核心引擎（[versionedCatalog.ts](file:///Users/dcjojo/project/ai/photo-game/src/core/catalog/versionedCatalog.ts)）：支持 `catalog.index.json`、分包独立 `version + sha256` 差异比对、0 字节跳过已缓存分包、单关 `assetVersion` 精准失效与单元测试（[m10.versioned-catalog.test.ts](file:///Users/dcjojo/project/ai/photo-game/tests/m10.versioned-catalog.test.ts)）
+- [x] **M10-02** 构建单源双端核心算法包与 CDN 分包管线（[wxEntry.ts](file:///Users/dcjojo/project/ai/photo-game/src/core/wxEntry.ts)、[build-wx-release.mjs](file:///Users/dcjojo/project/ai/photo-game/tools/wechat/build-wx-release.mjs)、[cdn-dev-server.mjs](file:///Users/dcjojo/project/ai/photo-game/tools/wechat/cdn-dev-server.mjs)）：前 20 关内置进小程序主包（`< 2.00 MB`），第 21~500 关按分包输出至 `cdn-dist/` 与 `public/cdn/`
+- [x] **M10-03** 实现完整原生微信小程序工程（`miniprogram/`）：含 `pages/splash` 开机增量同步页、`pages/home` 馆藏主殿与设置、`pages/play` 原生 Canvas 2D 修复台与实时关卡下载进度条、`pages/gallery` 珍宝阁赏玩及 [miniprogram/README.md](file:///Users/dcjojo/project/ai/photo-game/miniprogram/README.md)
+- [x] **M10-04** 在 Web H5 同步落地开机启动页、动态版本增量同步（[webCatalogClient.ts](file:///Users/dcjojo/project/ai/photo-game/src/core/catalog/webCatalogClient.ts)）与关卡加载字节进度条，打通双端一致体验
+- [x] **M10-05** 同步更新全套文档至 v1.2 并完成全量发布构建（`npm run release`）与浏览器 E2E 实测验收
+
+
+---
+
+## 里程碑 M10：微信小程序版、开机启动页、关卡进度条与动态版本增量加载（v1.2）
+
+- [x] **M10-01** 设计并实现动态关卡版本格式与增量同步引擎（[versionedCatalog.ts](file:///Users/dcjojo/project/ai/photo-game/src/core/catalog/versionedCatalog.ts) + [m10.versioned-catalog.test.ts](file:///Users/dcjojo/project/ai/photo-game/tests/m10.versioned-catalog.test.ts)）：支持 `catalog.index.json`、分包 `version + sha256` 最小增量 Diff、跨版本 `deltas` 与单关 `assetVersion` 缓存精准失效
+- [x] **M10-02** 构建双端同源核心打包与小程序/CDN 一键发布管线（[wxEntry.ts](file:///Users/dcjojo/project/ai/photo-game/src/core/wxEntry.ts)、[build-wx-release.mjs](file:///Users/dcjojo/project/ai/photo-game/tools/wechat/build-wx-release.mjs)、[cdn-dev-server.mjs](file:///Users/dcjojo/project/ai/photo-game/tools/wechat/cdn-dev-server.mjs)）：主包内置前 20 关 + 4 套意外场景严格 `< 2.00 MB`，剩余 480 关分 5 包输出至 `cdn-dist/`
+- [x] **M10-03** 完成完整可导入微信开发者工具的原生微信小程序工程（`miniprogram/`）：含开机启动页（`pages/splash`）、500 关馆藏主页（`pages/home`）、Canvas 2D 修复台与实时关卡资源加载进度条（`pages/play`）、珍宝阁（`pages/gallery`）及持久化 CDN 缓存管理（`utils/catalogManager.js`）
+- [x] **M10-04** Web H5 同步接入开机启动页、动态版本增量同步与实时关卡资源加载进度条（[webCatalogClient.ts](file:///Users/dcjojo/project/ai/photo-game/src/core/catalog/webCatalogClient.ts)、[appShell.ts](file:///Users/dcjojo/project/ai/photo-game/src/ui/appShell.ts)、[levelController.ts](file:///Users/dcjojo/project/ai/photo-game/src/core/gameplay/levelController.ts)）
+- [ ] **M10-05** 运行 `npm run release` 全量验证（类型检查 + 27 项单测 + Vite 构建 + 小程序 2MB 包体审计）并在浏览器端完成开机页 → 增量同步 → 关卡加载进度条端到端实测

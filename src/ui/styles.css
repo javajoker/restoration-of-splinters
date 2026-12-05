@@ -1077,3 +1077,329 @@ dialog.app-dialog::backdrop {
 .intro-skip-pill.visible {
   display: block;
 }
+
+
+/* ===== M10: 游戏开机启动页（动态版本增量同步进度） ===== */
+.splash-screen {
+  position: relative;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(48px + var(--safe-top)) 22px calc(28px + var(--safe-bottom));
+  background: radial-gradient(circle at 50% 22%, #2b2117 0%, #15110d 62%, #0e0b09 100%);
+  overflow: hidden;
+}
+
+.splash-screen.active {
+  display: flex;
+}
+
+.splash-glow {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  width: 280px;
+  height: 280px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(212, 175, 55, 0.2) 0%, rgba(212, 175, 55, 0) 70%);
+  pointer-events: none;
+}
+
+.splash-hero {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.splash-seal {
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: var(--gold-bright);
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 175, 55, 0.4);
+  background: rgba(212, 175, 55, 0.12);
+  margin-bottom: 14px;
+}
+
+.splash-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 36px;
+  letter-spacing: 0.28em;
+  color: #f7efe2;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+}
+
+.splash-sub {
+  margin: 6px 0 0;
+  font-size: 10px;
+  letter-spacing: 0.34em;
+  color: rgba(230, 194, 122, 0.85);
+}
+
+.splash-emblem {
+  width: 96px;
+  height: 96px;
+  margin: 26px 0 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(212, 175, 55, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(212, 175, 55, 0.14), rgba(18, 14, 11, 0.92));
+  box-shadow: 0 0 32px rgba(212, 175, 55, 0.2);
+}
+
+.splash-emblem-inner {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 1px dashed rgba(212, 175, 55, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-serif);
+  font-size: 32px;
+  color: var(--gold-bright);
+}
+
+.splash-tagline {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: #c2b6a4;
+}
+
+.splash-boot-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 18px 16px;
+  border-radius: 18px;
+  background: rgba(26, 21, 17, 0.9);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.splash-ver-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-bottom: 12px;
+}
+
+.splash-ver-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(212, 175, 55, 0.16);
+  border: 1px solid rgba(212, 175, 55, 0.38);
+  color: var(--gold-bright);
+  font-size: 11px;
+}
+
+.splash-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-main);
+  margin-bottom: 8px;
+}
+
+.splash-pct {
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.splash-track,
+.level-loading-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  overflow: hidden;
+}
+
+.splash-fill,
+.level-loading-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b88a28 0%, #f1d47a 65%, #fff2c2 100%);
+  transition: width 0.2s ease;
+}
+
+.splash-stages {
+  margin-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #7c7265;
+}
+
+.splash-stage.active {
+  color: var(--gold-bright);
+  font-weight: 600;
+}
+
+.splash-detail {
+  margin-top: 10px;
+  font-size: 11px;
+  color: #9e9485;
+  text-align: center;
+}
+
+.splash-enter-btn {
+  margin-top: 12px;
+  width: 100%;
+  justify-content: center;
+}
+
+/* ===== M10: 首页动态目录版本条 & 关卡缓存来源标签 ===== */
+.catalog-meta-bar {
+  margin: 0 14px 10px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: rgba(28, 22, 18, 0.78);
+  border: 1px solid rgba(212, 175, 55, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.catalog-meta-text {
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+.catalog-sync-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 175, 55, 0.45);
+  background: rgba(212, 175, 55, 0.16);
+  color: var(--gold-bright);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.level-source-pill {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  backdrop-filter: blur(4px);
+}
+
+.level-source-pill.bundled,
+.level-loading-source.bundled {
+  background: rgba(44, 112, 78, 0.85);
+  color: #c8f7dc;
+}
+
+.level-source-pill.cached,
+.level-loading-source.cached {
+  background: rgba(164, 124, 34, 0.88);
+  color: #fff2c4;
+}
+
+.level-source-pill.cdn,
+.level-loading-source.cdn {
+  background: rgba(54, 92, 152, 0.88);
+  color: #d6e9ff;
+}
+
+/* ===== M10: 关卡资源加载进度条遮罩 ===== */
+.level-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: rgba(16, 12, 9, 0.9);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.level-loading-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.level-loading-card {
+  width: 100%;
+  max-width: 340px;
+  padding: 20px 18px;
+  border-radius: 18px;
+  background: rgba(28, 22, 18, 0.96);
+  border: 1px solid rgba(212, 175, 55, 0.36);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+}
+
+.level-loading-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.level-loading-code {
+  font-size: 11px;
+  color: var(--gold-bright);
+  font-weight: 600;
+}
+
+.level-loading-source {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.level-loading-title {
+  font-family: var(--font-serif);
+  font-size: 19px;
+  color: var(--text-main);
+}
+
+.level-loading-sub {
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-top: 3px;
+}
+
+.level-loading-progress-head {
+  margin-top: 16px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-main);
+}
+
+.level-loading-pct {
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.level-loading-meta {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #9e9485;
+}

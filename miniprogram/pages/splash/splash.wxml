@@ -1,0 +1,69 @@
+<view class="splash-root">
+  <view class="bg-glow"></view>
+
+  <view class="hero-block">
+    <view class="seal-badge">宋韵金缮 · 博物馆修复室</view>
+    <text class="brand-title">碎境重构</text>
+    <text class="brand-sub">RESTORATION OF SPLINTERS</text>
+
+    <view class="emblem-ring">
+      <view class="emblem-inner">
+        <text class="emblem-char">缮</text>
+      </view>
+      <view class="gold-crack crack-1"></view>
+      <view class="gold-crack crack-2"></view>
+    </view>
+
+    <text class="tagline">残片逢金生新脉 · 五百珍藏待重圆</text>
+  </view>
+
+  <view class="boot-card glass-panel">
+    <view class="version-row">
+      <text class="ver-label">动态馆藏版本</text>
+      <text class="ver-pill">v{{catalogVersion}} · {{totalLevels}} 关</text>
+    </view>
+
+    <view class="progress-head">
+      <text class="status-text">{{statusMessage}}</text>
+      <text class="percent-text">{{percent}}%</text>
+    </view>
+
+    <view class="progress-track">
+      <view class="progress-fill" style="width: {{percent}}%;"></view>
+    </view>
+
+    <view class="stage-dots">
+      <view class="stage-item {{phaseIndex >= 1 ? 'active' : ''}}">
+        <view class="dot"></view>
+        <text>内置20关</text>
+      </view>
+      <view class="stage-item {{phaseIndex >= 2 ? 'active' : ''}}">
+        <view class="dot"></view>
+        <text>版本校验</text>
+      </view>
+      <view class="stage-item {{phaseIndex >= 3 ? 'active' : ''}}">
+        <view class="dot"></view>
+        <text>增量同步</text>
+      </view>
+      <view class="stage-item {{phaseIndex >= 4 ? 'active' : ''}}">
+        <view class="dot"></view>
+        <text>开馆就绪</text>
+      </view>
+    </view>
+
+    <view class="detail-line" wx:if="{{syncDetail}}">{{syncDetail}}</view>
+
+    <view class="action-row" wx:if="{{ready || offline}}">
+      <button class="btn-gold enter-btn" bindtap="enterHome">
+        {{offline ? '进入离线馆藏 (' + totalLevels + '关)' : '步入修古台'}}
+      </button>
+      <button class="btn-ghost retry-btn" wx:if="{{offline}}" bindtap="retrySync">
+        重试同步
+      </button>
+    </view>
+  </view>
+
+  <view class="footer-note">
+    <text>主包内置前 20 关 · 第 21–500 关按版本增量从 CDN 加载</text>
+  </view>
+</view>

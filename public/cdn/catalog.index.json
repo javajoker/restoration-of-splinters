@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "1.1.0",
+  "minClientVersion": "1.0.0",
+  "generatedAt": "2026-12-05T15:16:01.574Z",
+  "cdnBaseUrl": ".",
+  "bundledCount": 20,
+  "totalLevels": 500,
+  "packs": [
+    {
+      "packId": "pack-001-020",
+      "version": "1.0.0",
+      "range": [
+        1,
+        20
+      ],
+      "levelCount": 20,
+      "bundled": true,
+      "sha256": "52368dec9589bb49",
+      "sizeBytes": 27810,
+      "url": "packs/pack-001-020.v1.0.0.json"
+    },
+    {
+      "packId": "pack-021-100",
+      "version": "1.1.0",
+      "range": [
+        21,
+        100
+      ],
+      "levelCount": 80,
+      "bundled": false,
+      "sha256": "f44528fc656f59f5",
+      "sizeBytes": 109696,
+      "url": "packs/pack-021-100.v1.1.0.json"
+    },
+    {
+      "packId": "pack-101-200",
+      "version": "1.1.0",
+      "range": [
+        101,
+        200
+      ],
+      "levelCount": 100,
+      "bundled": false,
+      "sha256": "d9ee92c2e09fa238",
+      "sizeBytes": 135536,
+      "url": "packs/pack-101-200.v1.1.0.json"
+    },
+    {
+      "packId": "pack-201-300",
+      "version": "1.1.0",
+      "range": [
+        201,
+        300
+      ],
+      "levelCount": 100,
+      "bundled": false,
+      "sha256": "d2709df7bc17f677",
+      "sizeBytes": 134754,
+      "url": "packs/pack-201-300.v1.1.0.json"
+    },
+    {
+      "packId": "pack-301-400",
+      "version": "1.1.0",
+      "range": [
+        301,
+        400
+      ],
+      "levelCount": 100,
+      "bundled": false,
+      "sha256": "a49daaf52ba57c41",
+      "sizeBytes": 137559,
+      "url": "packs/pack-301-400.v1.1.0.json"
+    },
+    {
+      "packId": "pack-401-500",
+      "version": "1.1.0",
+      "range": [
+        401,
+        500
+      ],
+      "levelCount": 100,
+      "bundled": false,
+      "sha256": "9721d9f457dc3b86",
+      "sizeBytes": 127793,
+      "url": "packs/pack-401-500.v1.1.0.json"
+    }
+  ],
+  "deltas": [
+    {
+      "fromVersion": "1.0.0",
+      "toVersion": "1.1.0",
+      "addedPackIds": [
+        "pack-021-100",
+        "pack-101-200",
+        "pack-201-300",
+        "pack-301-400",
+        "pack-401-500"
+      ],
+      "updatedPackIds": [],
+      "removedPackIds": [],
+      "removedLevelIds": []
+    }
+  ]
+}

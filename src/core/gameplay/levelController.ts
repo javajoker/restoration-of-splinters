@@ -17,6 +17,10 @@ import { redrawKintsugiSeams } from '../../render/kintsugiVfx';
 import type { PixiGameStage } from '../../render/pixiStage';
 import { generateProceduralArtwork } from '../../render/proceduralArt';
 import type { SaveProgressRecord, SerializedSegment } from '../../storage/db';
+import {
+  fetchLevelImageWithProgress,
+  type AssetLoadProgress,
+} from '../catalog/webCatalogClient';
 import { extractContourFromSource, scaleNormalizedContour } from '../geometry/contour';
 import {
   transformPoint,
@@ -290,7 +294,8 @@ export class LevelController {
   async startLevel(
     level: LevelDefinition,
     config: GameConfig,
-    savedRecord?: SaveProgressRecord
+    savedRecord?: SaveProgressRecord,
+    onLoadProgress?: (p: AssetLoadProgress) => void
   ): Promise<void> {
     this.cleanupCurrentSession();
     this.stage.syncSizeNow();
@@ -302,8 +307,8 @@ export class LevelController {
     this.tidyCooldown = new CooldownTracker(this.config.tidy_cooldown_seconds);
     await this.stage.setTableMaterial(this.config.table_material);
 
-    // 1. 加载或生成高清艺术品源画布
-    const loaded = await this.loadLevelArtworkCanvas(level);
+    // 1. 加载或生成高清艺术品源画布（向 UI 实时汇报 0~100% 关卡资源加载进度）
+    const loaded = await this.loadLevelArtworkCanvas(level, onLoadProgress);
     this.artworkCanvas = loaded.canvas;
     this.artworkTexture = Texture.from(loaded.canvas);
 
@@ -368,31 +373,61 @@ export class LevelController {
     this.emitHud();
   }
 
-  private async loadLevelArtworkCanvas(level: LevelDefinition): Promise<{
+  private async loadLevelArtworkCanvas(
+    level: LevelDefinition,
+    onLoadProgress?: (p: AssetLoadProgress) => void
+  ): Promise<{
     canvas: HTMLCanvasElement;
     width: number;
     height: number;
     contourPolygon?: Polygon;
   }> {
     if (level.source.type === 'procedural') {
+      onLoadProgress?.({
+        percent: 100,
+        label: '程序化藏品纹理就绪',
+        loadedKB: 0,
+        totalKB: 0,
+        source: 'bundled',
+      });
       return generateProceduralArtwork(level.source.generatorKey);
     }
 
     const img = new Image();
     img.crossOrigin = 'anonymous';
+    let revokeAfterLoad = false;
     let objectUrl: string | null = null;
     if (level.source.type === 'ugc') {
+      onLoadProgress?.({
+        percent: 60,
+        label: '正在读取私家印记本地图像…',
+        loadedKB: Math.round(level.source.imageBlob.size / 1024),
+        totalKB: Math.round(level.source.imageBlob.size / 1024),
+        source: 'cached',
+      });
       objectUrl = URL.createObjectURL(level.source.imageBlob);
+      revokeAfterLoad = true;
       img.src = objectUrl;
     } else {
-      img.src = level.source.imageUrl;
+      try {
+        const cachedBlobUrl = await fetchLevelImageWithProgress(
+          level.id,
+          level.order,
+          level.source.imageUrl,
+          onLoadProgress
+        );
+        img.src = cachedBlobUrl;
+      } catch {
+        // 回退直接加载原始地址
+        img.src = level.source.imageUrl;
+      }
     }
 
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
       img.onerror = () => reject(new Error(`无法加载关卡图片: ${level.name}`));
     });
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    if (revokeAfterLoad && objectUrl) URL.revokeObjectURL(objectUrl);
 
     const canvas = document.createElement('canvas');
     canvas.width = img.naturalWidth || level.source.width;

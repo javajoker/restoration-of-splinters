@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run assets:validate && tsc --noEmit && vite build",
-    "release": "node tools/asset-importer/index.mjs --if-exists && npm run assets:validate && npm run typecheck && npm test && vite build",
+    "build:wechat": "node tools/wechat/build-wx-release.mjs",
+    "cdn:serve": "node tools/wechat/cdn-dev-server.mjs",
+    "release": "node tools/asset-importer/index.mjs --if-exists && npm run assets:validate && npm run typecheck && npm test && vite build && npm run build:wechat",
     "assets:import": "node tools/asset-importer/index.mjs",
     "assets:validate": "node tools/asset-importer/validate.mjs",
     "preview": "vite preview",

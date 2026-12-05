@@ -1,0 +1,179 @@
+<view class="home-root" style="padding-top: {{statusBarHeight}}px;">
+  <!-- 顶部导航 -->
+  <view class="top-bar" style="height: {{navBarHeight}}px;">
+    <view class="brand-group">
+      <text class="brand-name">碎境重构</text>
+      <text class="ver-badge">v{{catalogVersion}}</text>
+    </view>
+    <view class="top-actions">
+      <view class="icon-pill" bindtap="openGallery">珍宝阁 {{clearedCount}}</view>
+      <view class="icon-btn" bindtap="openSettings">⚙</view>
+    </view>
+  </view>
+
+  <!-- 版本与资源状态条 -->
+  <view class="meta-banner glass-panel">
+    <view class="meta-info">
+      <text class="meta-title">博物馆修复馆藏 · 共 {{totalLevels}} 关</text>
+      <text class="meta-sub">主包内置 {{bundledCount}} 关 · CDN 动态增量 {{remoteCount}} 关</text>
+    </view>
+    <view class="sync-pill" bindtap="checkIncrementalUpdate">
+      {{syncing ? '同步中…' : '检查更新'}}
+    </view>
+  </view>
+
+  <!-- 搜索与直达跳转 -->
+  <view class="search-bar">
+    <input
+      class="search-input"
+      placeholder="搜索文物名 / 朝代 / 编号"
+      placeholder-style="color: #7c7366;"
+      value="{{searchKeyword}}"
+      bindinput="onSearchInput"
+      confirm-type="search"
+    />
+    <input
+      class="jump-input"
+      type="number"
+      placeholder="跳关"
+      placeholder-style="color: #7c7366;"
+      value="{{jumpOrder}}"
+      bindinput="onJumpInput"
+      bindconfirm="onJumpLevel"
+    />
+    <view class="jump-btn" bindtap="onJumpLevel">直达</view>
+  </view>
+
+  <!-- 难度分页 -->
+  <view class="stage-tabs">
+    <view
+      wx:for="{{stageTabs}}"
+      wx:key="id"
+      class="stage-tab {{activeStage === item.id ? 'active' : ''}}"
+      data-stage="{{item.id}}"
+      bindtap="onSelectStage"
+    >
+      {{item.label}}
+    </view>
+  </view>
+
+  <!-- 关卡网格列表 -->
+  <scroll-view class="level-scroll" scroll-y="true" enable-flex="true">
+    <view class="level-grid">
+      <view
+        wx:for="{{visibleLevels}}"
+        wx:key="id"
+        class="level-card glass-panel"
+        data-id="{{item.id}}"
+        bindtap="onOpenLevel"
+      >
+        <view class="thumb-wrap">
+          <image
+            class="thumb-img {{item.kind === 'painting' ? 'cover' : 'contain'}}"
+            src="{{item.displayThumb}}"
+            mode="{{item.kind === 'painting' ? 'aspectFill' : 'aspectFit'}}"
+            lazy-load="true"
+          />
+          <view class="order-tag">No.{{item.orderText}}</view>
+          <view class="source-tag tag-pill tag-{{item.cacheStatus}}">{{item.cacheLabel}}</view>
+        </view>
+        <view class="card-body">
+          <text class="card-title">{{item.title}}</text>
+          <view class="card-meta">
+            <text class="piece-info">{{item.pieceCount}}片 · {{item.subtitleShort}}</text>
+            <text class="star-info" wx:if="{{item.bestStars > 0}}">{{item.starsText}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view class="load-more-wrap" wx:if="{{hasMore}}">
+      <button class="btn-ghost load-more-btn" bindtap="onLoadMore">
+        加载更多（已显示 {{visibleLevels.length}} / {{filteredCount}} 关）
+      </button>
+    </view>
+
+    <view class="empty-tip" wx:if="{{visibleLevels.length === 0}}">
+      <text>未找到匹配的文物关卡</text>
+    </view>
+    <view style="height: {{safeBottom + 48}}px;"></view>
+  </scroll-view>
+
+  <!-- 设置抽屉 -->
+  <view class="modal-mask" wx:if="{{showSettings}}" bindtap="closeSettings">
+    <view class="modal-sheet glass-panel" catchtap="noop">
+      <view class="sheet-head">
+        <text class="sheet-title">修复台与资源设置</text>
+        <text class="sheet-close" bindtap="closeSettings">✕</text>
+      </view>
+
+      <view class="setting-section">
+        <text class="setting-label">修复台材质</text>
+        <view class="table-grid">
+          <view
+            wx:for="{{tablePresets}}"
+            wx:key="id"
+            class="table-chip {{config.table_material === item.id ? 'active' : ''}}"
+            data-id="{{item.id}}"
+            bindtap="onSelectTable"
+          >
+            {{item.name}}
+          </view>
+        </view>
+      </view>
+
+      <view class="setting-row">
+        <view>
+          <text class="setting-label">允许碎片旋转（默认关闭）</text>
+          <text class="setting-desc">开启后轻点碎片按 45° 旋转</text>
+        </view>
+        <switch
+          checked="{{config.allow_rotation}}"
+          color="#d4af37"
+          bindchange="onToggleRotation"
+        />
+      </view>
+
+      <view class="setting-row">
+        <view>
+          <text class="setting-label">金石观微提示冷却 (秒)</text>
+          <text class="setting-desc">当前 {{config.hint_cooldown_seconds}}s</text>
+        </view>
+        <view class="stepper">
+          <view class="step-btn" data-delta="-5" bindtap="onAdjustHintCd">-</view>
+          <text class="step-val">{{config.hint_cooldown_seconds}}s</text>
+          <view class="step-btn" data-delta="5" bindtap="onAdjustHintCd">+</view>
+        </view>
+      </view>
+
+      <view class="setting-row">
+        <view>
+          <text class="setting-label">音效与触觉反馈</text>
+        </view>
+        <switch
+          checked="{{config.sound_enabled}}"
+          color="#d4af37"
+          bindchange="onToggleSound"
+        />
+      </view>
+
+      <view class="setting-section">
+        <text class="setting-label">CDN 资源地址（本地开发 / 线上域名）</text>
+        <view class="cdn-row">
+          <input
+            class="cdn-input"
+            value="{{cdnInput}}"
+            bindinput="onCdnInput"
+            placeholder="https://cdn.example.com/splinters"
+          />
+          <view class="cdn-save" bindtap="onSaveCdn">应用</view>
+        </view>
+      </view>
+
+      <view class="sheet-footer">
+        <button class="btn-ghost cache-btn" bindtap="onClearImageCache">清理本地图片缓存</button>
+        <button class="btn-gold done-btn" bindtap="closeSettings">完成</button>
+      </view>
+    </view>
+  </view>
+</view>

@@ -80,6 +80,56 @@ function buildLevelList(): LevelDefinition[] {
 
 let cachedLevels: LevelDefinition[] | null = null;
 
+/**
+ * 应用动态版本增量同步后的关卡清单（Web 端优先使用 webImageUrl / webThumbUrl）
+ */
+export function applyDynamicCatalogLevels(
+  entries: ReadonlyArray<
+    ImportedLevelEntry & { webImageUrl?: string; webThumbUrl?: string }
+  >
+): void {
+  if (!entries || entries.length === 0) return;
+  const byId = new Map<string, LevelDefinition>();
+  let nextOrder = 1;
+  for (const ext of entries) {
+    const order = ext.order ?? nextOrder++;
+    const imgUrl = ext.webImageUrl || ext.imageUrl;
+    const thumbUrl = ext.webThumbUrl || ext.thumbUrl;
+    const normalizedImg = imgUrl.startsWith('./') || imgUrl.startsWith('/') || /^https?:\/\//.test(imgUrl)
+      ? imgUrl
+      : `./${imgUrl}`;
+    const normalizedThumb = thumbUrl
+      ? thumbUrl.startsWith('./') || thumbUrl.startsWith('/') || /^https?:\/\//.test(thumbUrl)
+        ? thumbUrl
+        : `./${thumbUrl}`
+      : undefined;
+
+    byId.set(ext.id, {
+      id: ext.id,
+      order,
+      name: ext.name || ext.id,
+      era: ext.era || '典藏臻品',
+      description: ext.description || '博物馆典藏臻品。',
+      category: ext.category || 'painting',
+      stage: ext.stage || 2,
+      is25D: ext.is25D,
+      defaultTable: ext.defaultTable || 'xuanpaper',
+      fragmentCount: ext.fragmentCount || 16,
+      configOverride: ext.configOverride,
+      targetTime3StarSec: ext.targetTime3StarSec,
+      source: {
+        type: 'image',
+        imageUrl: normalizedImg,
+        thumbUrl: normalizedThumb,
+        width: ext.width,
+        height: ext.height,
+        contourPolygon: ext.contourPolygon,
+      },
+    });
+  }
+  cachedLevels = Array.from(byId.values()).sort((a, b) => a.order - b.order);
+}
+
 export function getAllLevels(): LevelDefinition[] {
   if (!cachedLevels) {
     cachedLevels = buildLevelList();

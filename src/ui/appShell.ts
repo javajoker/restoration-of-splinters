@@ -9,6 +9,13 @@ import {
 } from '../config/gameConfig';
 import { getAllLevels, getLevelById, getNextLevel } from '../config/levelRegistry';
 import {
+  getLevelAssetMeta,
+  getWebCatalogInfo,
+  syncWebCatalog,
+  type AssetLoadProgress,
+} from '../core/catalog/webCatalogClient';
+import type { SyncProgressEvent } from '../core/catalog/versionedCatalog';
+import {
   LevelController,
   type HudSnapshot,
   type VictoryPayload,
@@ -32,7 +39,7 @@ import {
 } from './modals';
 import { getLevelThumbUrl, revokeUgcUrls } from './thumbCache';
 
-type ScreenId = 'home' | 'play' | 'gallery';
+type ScreenId = 'splash' | 'home' | 'play' | 'gallery';
 
 function ugcWorkToLevel(work: UgcWorkRecord): LevelDefinition {
   return {
@@ -67,6 +74,7 @@ export class AppShell {
   private readonly frame: HTMLDivElement;
   private readonly toastEl: HTMLDivElement;
 
+  private readonly splashScreen: HTMLDivElement;
   private readonly homeScreen: HTMLDivElement;
   private readonly playScreen: HTMLDivElement;
   private readonly galleryView: GalleryView;
@@ -80,7 +88,7 @@ export class AppShell {
   private controller: LevelController | null = null;
 
   private userConfig: GameConfig;
-  private activeScreen: ScreenId = 'home';
+  private activeScreen: ScreenId = 'splash';
   private activeStageTab: DifficultyStage = 1;
   private homeSearchQuery = '';
   private homePageLimit = 40;
@@ -106,6 +114,7 @@ export class AppShell {
     this.toastEl.setAttribute('role', 'status');
     this.toastEl.setAttribute('aria-live', 'polite');
 
+    this.splashScreen = this.createSplashScreen();
     this.homeScreen = this.createHomeScreen();
     this.playScreen = this.createPlayScreen();
     this.galleryView = new GalleryView({
@@ -194,6 +203,7 @@ export class AppShell {
     this.resumeModal = new ResumeConfirmModal();
 
     this.frame.append(
+      this.splashScreen,
       this.homeScreen,
       this.playScreen,
       this.galleryView.listEl,
@@ -216,8 +226,105 @@ export class AppShell {
   }
 
   async start(): Promise<void> {
+    await this.showScreen('splash');
+    await this.runBootSync();
+  }
+
+  private createSplashScreen(): HTMLDivElement {
+    const el = document.createElement('div');
+    el.className = 'screen splash-screen';
+    el.innerHTML = `
+      <div class="splash-glow"></div>
+      <div class="splash-hero">
+        <div class="splash-seal">宋韵金缮 · 博物馆修复室</div>
+        <h1 class="splash-title">碎 境 重 构</h1>
+        <p class="splash-sub">RESTORATION OF SPLINTERS</p>
+        <div class="splash-emblem" aria-hidden="true">
+          <div class="splash-emblem-inner">缮</div>
+        </div>
+        <p class="splash-tagline">残片逢金生新脉 · 五百珍藏待重圆</p>
+      </div>
+      <div class="splash-boot-card">
+        <div class="splash-ver-row">
+          <span>动态馆藏版本</span>
+          <span class="splash-ver-pill" data-splash-ver>v1.0.0 · 20 关</span>
+        </div>
+        <div class="splash-progress-head">
+          <span class="splash-status" data-splash-status>正在唤醒修古工作台…</span>
+          <span class="splash-pct" data-splash-pct>8%</span>
+        </div>
+        <div class="splash-track">
+          <div class="splash-fill" data-splash-fill style="width: 8%"></div>
+        </div>
+        <div class="splash-stages" data-splash-stages>
+          <span class="splash-stage active" data-st="1">内置20关</span>
+          <span class="splash-stage" data-st="2">版本校验</span>
+          <span class="splash-stage" data-st="3">增量同步</span>
+          <span class="splash-stage" data-st="4">开馆就绪</span>
+        </div>
+        <div class="splash-detail" data-splash-detail>默认主包 20 关离线可玩 · 其余关卡按版本增量同步</div>
+        <button type="button" class="btn btn-gold splash-enter-btn" data-splash-enter style="display:none;">
+          步入修古台
+        </button>
+      </div>
+    `;
+
+    el.querySelector('[data-splash-enter]')!.addEventListener('click', () => {
+      void this.showScreen('home');
+    });
+    return el;
+  }
+
+  private updateSplashProgress(ev: SyncProgressEvent): void {
+    const info = getWebCatalogInfo();
+    const statusEl = this.splashScreen.querySelector<HTMLElement>('[data-splash-status]');
+    const pctEl = this.splashScreen.querySelector<HTMLElement>('[data-splash-pct]');
+    const fillEl = this.splashScreen.querySelector<HTMLElement>('[data-splash-fill]');
+    const verEl = this.splashScreen.querySelector<HTMLElement>('[data-splash-ver]');
+    const detailEl = this.splashScreen.querySelector<HTMLElement>('[data-splash-detail]');
+
+    if (statusEl) statusEl.textContent = ev.message;
+    if (pctEl) pctEl.textContent = `${ev.percent}%`;
+    if (fillEl) fillEl.style.width = `${ev.percent}%`;
+    if (verEl) verEl.textContent = `v${info.catalogVersion} · ${info.totalLevels} 关`;
+    if (detailEl && ev.totalBytes > 0) {
+      detailEl.textContent = `增量分包传输 ${(ev.loadedBytes / 1024).toFixed(1)} KB / ${(ev.totalBytes / 1024).toFixed(1)} KB`;
+    }
+
+    const stageIdx =
+      ev.phase === 'bundled' ? 1 : ev.phase === 'index' ? 2 : ev.phase === 'packs' ? 3 : 4;
+    this.splashScreen.querySelectorAll<HTMLElement>('[data-st]').forEach((node) => {
+      const idx = Number(node.dataset.st || 1);
+      node.classList.toggle('active', idx <= stageIdx);
+    });
+  }
+
+  private async runBootSync(): Promise<void> {
+    const enterBtn = this.splashScreen.querySelector<HTMLButtonElement>('[data-splash-enter]')!;
+    const detailEl = this.splashScreen.querySelector<HTMLElement>('[data-splash-detail]')!;
+    enterBtn.style.display = 'none';
+
+    const summary = await syncWebCatalog((ev) => this.updateSplashProgress(ev));
     await this.refreshDataAndViews();
-    await this.showScreen('home');
+
+    const verEl = this.splashScreen.querySelector<HTMLElement>('[data-splash-ver]');
+    if (verEl) {
+      verEl.textContent = `v${summary.catalogVersion} · ${summary.totalLevels} 关`;
+    }
+    detailEl.textContent = summary.offline
+      ? `离线模式：已就绪本地 ${summary.totalLevels} 关馆藏`
+      : summary.upToDate
+        ? `本地版本指纹一致，本次 0 字节增量跳过（内置 ${summary.bundledCount} + 云端 ${summary.remoteCount}）`
+        : `本次按版本增量同步 ${summary.downloadedPackCount} 个分包（${(summary.downloadedBytes / 1024).toFixed(1)} KB）`;
+
+    enterBtn.style.display = 'inline-flex';
+
+    // 留出 600ms 展示同步完成的开机页与 100% 进度条后平滑进入主殿
+    window.setTimeout(() => {
+      if (this.activeScreen === 'splash') {
+        void this.showScreen('home');
+      }
+    }, 650);
   }
 
   private createHomeScreen(): HTMLDivElement {
@@ -230,6 +337,10 @@ export class AppShell {
           <p class="brand-sub">RESTORATION OF SPLINTERS</p>
         </div>
         <button type="button" class="icon-btn" data-home-settings aria-label="设置">⚙</button>
+      </div>
+      <div class="catalog-meta-bar" data-catalog-meta-bar>
+        <div class="catalog-meta-text" data-catalog-meta-text>目录 v1.0.0 · 内置 20 / 云端 0</div>
+        <button type="button" class="catalog-sync-btn" data-catalog-sync-btn>检查更新</button>
       </div>
       <div data-resume-slot></div>
       <div class="stage-tabs" role="tablist">
@@ -253,6 +364,23 @@ export class AppShell {
 
     el.querySelector('[data-home-settings]')!.addEventListener('click', () => {
       this.settingsModal.open(this.userConfig, false);
+    });
+
+    el.querySelector('[data-catalog-sync-btn]')!.addEventListener('click', async () => {
+      const btn = el.querySelector<HTMLButtonElement>('[data-catalog-sync-btn]')!;
+      btn.disabled = true;
+      btn.textContent = '同步中…';
+      const summary = await syncWebCatalog();
+      await this.refreshDataAndViews();
+      btn.disabled = false;
+      btn.textContent = '检查更新';
+      if (summary.offline) {
+        this.showToast('当前离线，使用本地馆藏');
+      } else if (summary.upToDate) {
+        this.showToast(`已是最新目录 v${summary.catalogVersion}（0 字节增量）`);
+      } else {
+        this.showToast(`增量同步 ${summary.downloadedPackCount} 个分包完成！`);
+      }
     });
 
     el.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((btn) => {
@@ -349,6 +477,24 @@ export class AppShell {
 
       <main class="play-stage-wrap">
         <div class="stage-canvas-host" data-stage-host></div>
+        <div class="level-loading-overlay" data-level-loading>
+          <div class="level-loading-card">
+            <div class="level-loading-head">
+              <span class="level-loading-code" data-ll-code>No.001</span>
+              <span class="level-loading-source" data-ll-source>内置</span>
+            </div>
+            <div class="level-loading-title" data-ll-title>载入文物中…</div>
+            <div class="level-loading-sub" data-ll-sub></div>
+            <div class="level-loading-progress-head">
+              <span data-ll-status>正在检查版本与缓存…</span>
+              <span class="level-loading-pct" data-ll-pct>0%</span>
+            </div>
+            <div class="level-loading-track">
+              <div class="level-loading-fill" data-ll-fill style="width: 0%"></div>
+            </div>
+            <div class="level-loading-meta" data-ll-meta></div>
+          </div>
+        </div>
         <div class="intro-caption-pill" data-intro-caption></div>
         <div class="intro-skip-pill" data-intro-tip>轻点画面跳过动画</div>
         <button type="button" class="floating-rotate-btn" data-rotate-btn>↻ 旋转 45°</button>
@@ -500,12 +646,65 @@ export class AppShell {
     const titlePrefix = level.category === 'ugc' ? '私家 · ' : `No.${String(level.order).padStart(3, '0')} `;
     this.playScreen.querySelector('[data-play-title]')!.textContent = `${titlePrefix}${level.name}`;
 
+    const assetMeta = getLevelAssetMeta(
+      level.id,
+      level.order,
+      level.source.type === 'image' ? level.source.imageUrl : undefined
+    );
+    this.showLevelLoadingOverlay(level, assetMeta);
+
     try {
-      await this.controller!.startLevel(level, effectiveConfig, forceFresh ? undefined : explicitSave);
+      await this.controller!.startLevel(
+        level,
+        effectiveConfig,
+        forceFresh ? undefined : explicitSave,
+        (p) => this.updateLevelLoadingProgress(p, assetMeta.assetVersion)
+      );
+      this.hideLevelLoadingOverlay();
     } catch (err) {
+      this.hideLevelLoadingOverlay();
       this.showToast(err instanceof Error ? err.message : '关卡加载失败');
       await this.showScreen('home');
     }
+  }
+
+  private showLevelLoadingOverlay(
+    level: LevelDefinition,
+    meta: { bundled: boolean; packId: string; assetVersion: string; cached: boolean }
+  ): void {
+    const overlay = this.playScreen.querySelector<HTMLElement>('[data-level-loading]');
+    if (!overlay) return;
+    const srcLabel = meta.bundled ? '主包内置' : meta.cached ? '本地缓存' : 'CDN 云端';
+    const srcCls = meta.bundled ? 'bundled' : meta.cached ? 'cached' : 'cdn';
+    overlay.querySelector('[data-ll-code]')!.textContent =
+      level.category === 'ugc' ? '私家印记' : `No.${String(level.order).padStart(3, '0')} · ${level.fragmentCount}片`;
+    const srcEl = overlay.querySelector<HTMLElement>('[data-ll-source]')!;
+    srcEl.textContent = srcLabel;
+    srcEl.className = `level-loading-source ${srcCls}`;
+    overlay.querySelector('[data-ll-title]')!.textContent = level.name;
+    overlay.querySelector('[data-ll-sub]')!.textContent = level.era;
+    overlay.querySelector('[data-ll-status]')!.textContent = '正在准备高清文物纹理…';
+    overlay.querySelector('[data-ll-pct]')!.textContent = '5%';
+    overlay.querySelector<HTMLElement>('[data-ll-fill]')!.style.width = '5%';
+    overlay.querySelector('[data-ll-meta]')!.textContent = `分包 ${meta.packId} · 资源版本 v${meta.assetVersion}`;
+    overlay.classList.add('visible');
+  }
+
+  private updateLevelLoadingProgress(p: AssetLoadProgress, assetVersion: string): void {
+    const overlay = this.playScreen.querySelector<HTMLElement>('[data-level-loading]');
+    if (!overlay) return;
+    overlay.querySelector('[data-ll-status]')!.textContent = p.label;
+    overlay.querySelector('[data-ll-pct]')!.textContent = `${p.percent}%`;
+    overlay.querySelector<HTMLElement>('[data-ll-fill]')!.style.width = `${p.percent}%`;
+    if (p.totalKB > 0) {
+      overlay.querySelector('[data-ll-meta]')!.textContent =
+        `已传输 ${p.loadedKB} KB / ${p.totalKB} KB · v${assetVersion}`;
+    }
+  }
+
+  private hideLevelLoadingOverlay(): void {
+    const overlay = this.playScreen.querySelector<HTMLElement>('[data-level-loading]');
+    overlay?.classList.remove('visible');
   }
 
   private updatePlayHud(snap: HudSnapshot): void {
@@ -773,8 +972,16 @@ export class AppShell {
     this.ugcWorks = ugc;
     this.latestSave = latest;
     this.renderHomeBanner();
+    this.renderCatalogMetaBar();
     this.renderHomeGrid();
     this.galleryView.updateData(getAllLevels(), this.galleryItems, this.ugcWorks);
+  }
+
+  private renderCatalogMetaBar(): void {
+    const el = this.homeScreen.querySelector<HTMLElement>('[data-catalog-meta-text]');
+    if (!el) return;
+    const info = getWebCatalogInfo();
+    el.textContent = `目录 v${info.catalogVersion} · 内置 ${info.bundledCount} 关 · CDN 动态 ${info.remoteCount} 关`;
   }
 
   private renderHomeBanner(): void {
@@ -845,6 +1052,13 @@ export class AppShell {
     for (const level of visible) {
       const rec = galleryById.get(level.id);
       const thumbUrl = getLevelThumbUrl(level);
+      const assetMeta = getLevelAssetMeta(
+        level.id,
+        level.order,
+        level.source.type === 'image' ? level.source.imageUrl : undefined
+      );
+      const sourceText = assetMeta.bundled ? '内置' : assetMeta.cached ? '已缓存' : '云端';
+      const sourceCls = assetMeta.bundled ? 'bundled' : assetMeta.cached ? 'cached' : 'cdn';
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'level-card';
@@ -852,6 +1066,7 @@ export class AppShell {
         <div class="level-thumb-box">
           <img src="${thumbUrl}" alt="${level.name}" loading="lazy" decoding="async" />
           <span class="level-badge">No.${String(level.order).padStart(3, '0')} · ${level.fragmentCount}片</span>
+          <span class="level-source-pill ${sourceCls}">${sourceText}</span>
           ${rec ? '<span class="seal-cleared">缮</span>' : ''}
         </div>
         <div class="level-card-body">
@@ -884,6 +1099,7 @@ export class AppShell {
   private async showScreen(screen: ScreenId, galleryTab?: GalleryTab): Promise<void> {
     this.activeScreen = screen;
     this.galleryView.closeInspector();
+    this.splashScreen.classList.toggle('active', screen === 'splash');
     this.homeScreen.classList.toggle('active', screen === 'home');
     this.playScreen.classList.toggle('active', screen === 'play');
     this.galleryView.listEl.classList.toggle('active', screen === 'gallery');
