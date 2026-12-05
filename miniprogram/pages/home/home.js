@@ -14,6 +14,7 @@ Page({
     totalLevels: 20,
     bundledCount: 20,
     remoteCount: 0,
+    offlineReadyCount: 20,
     clearedCount: 0,
     syncing: false,
     activeStage: 0,
@@ -59,6 +60,7 @@ Page({
       totalLevels: meta.totalLevels,
       bundledCount: meta.bundledCount,
       remoteCount: meta.remoteCount,
+      offlineReadyCount: meta.offlineReadyCount || meta.bundledCount,
       clearedCount: Object.keys(galleryMap).length,
       config: cfg,
       cdnInput: cfg.cdn_base_url || '',
@@ -85,7 +87,13 @@ Page({
       const cacheLabel =
         cacheStatus === 'bundled' ? '内置' : cacheStatus === 'cached' ? '已缓存' : '云端';
       const rec = galleryMap[lvl.id];
+      const cleared = !!rec;
       const bestStars = rec ? rec.bestStars || 1 : 0;
+      const bestSec = rec && rec.bestDurationSec ? Math.max(1, Math.round(rec.bestDurationSec)) : 0;
+      const bestTimeText =
+        bestSec >= 60
+          ? `${Math.floor(bestSec / 60)}分${String(bestSec % 60).padStart(2, '0')}秒`
+          : `${bestSec}秒`;
       const isPainting = lvl.category === 'painting' || lvl.category === 'oil';
       return {
         id: lvl.id,
@@ -98,8 +106,10 @@ Page({
         displayThumb: catalogManager.getThumbUrl(lvl),
         cacheStatus,
         cacheLabel,
+        cleared,
         bestStars,
-        starsText: bestStars > 0 ? '★'.repeat(bestStars) : '',
+        bestTimeText,
+        starsText: bestStars > 0 ? '★'.repeat(bestStars) + '☆'.repeat(Math.max(0, 3 - bestStars)) : '',
       };
     });
 
@@ -219,6 +229,17 @@ Page({
     const val = !!e.detail.value;
     const next = storage.saveConfig({ sound_enabled: val, haptics_enabled: val });
     this.setData({ config: next });
+  },
+
+  onSelectDownloadMode(e) {
+    audio.playClick();
+    const mode = e.currentTarget.dataset.mode === 'single' ? 'single' : 'zip';
+    const next = storage.saveConfig({ cdn_download_mode: mode });
+    this.setData({ config: next });
+    wx.showToast({
+      title: mode === 'zip' ? '已切换：按需分包压缩包模式' : '已切换：单关按需缓存模式',
+      icon: 'none',
+    });
   },
 
   onCdnInput(e) {

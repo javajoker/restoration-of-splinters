@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogVersion": "1.1.0",
   "minClientVersion": "1.0.0",
-  "generatedAt": "2026-12-05T15:22:11.879Z",
+  "generatedAt": "2026-12-05T16:46:18.308Z",
   "cdnBaseUrl": ".",
   "bundledCount": 20,
   "totalLevels": 500,
@@ -21,69 +21,388 @@
       "url": "packs/pack-001-020.v1.0.0.json"
     },
     {
-      "packId": "pack-021-100",
+      "packId": "pack-021-040",
       "version": "1.1.0",
       "range": [
         21,
-        100
+        40
       ],
-      "levelCount": 80,
+      "levelCount": 20,
       "bundled": false,
-      "sha256": "f44528fc656f59f5",
-      "sizeBytes": 109696,
-      "url": "packs/pack-021-100.v1.1.0.json"
+      "sha256": "6ed2512df72a79bf",
+      "sizeBytes": 27702,
+      "url": "packs/pack-021-040.v1.1.0.json",
+      "bundleUrl": "bundles/pack-021-040.v1.1.0.zip",
+      "bundleSha256": "22ce470617f80247",
+      "bundleSizeBytes": 1187171
     },
     {
-      "packId": "pack-101-200",
+      "packId": "pack-041-060",
+      "version": "1.1.0",
+      "range": [
+        41,
+        60
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "02d9849cb75b95e6",
+      "sizeBytes": 26991,
+      "url": "packs/pack-041-060.v1.1.0.json",
+      "bundleUrl": "bundles/pack-041-060.v1.1.0.zip",
+      "bundleSha256": "aa37c6b13506330a",
+      "bundleSizeBytes": 933689
+    },
+    {
+      "packId": "pack-061-080",
+      "version": "1.1.0",
+      "range": [
+        61,
+        80
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "98bf6bf403fe32ab",
+      "sizeBytes": 27845,
+      "url": "packs/pack-061-080.v1.1.0.json",
+      "bundleUrl": "bundles/pack-061-080.v1.1.0.zip",
+      "bundleSha256": "3096580c1a114355",
+      "bundleSizeBytes": 1016579
+    },
+    {
+      "packId": "pack-081-100",
+      "version": "1.1.0",
+      "range": [
+        81,
+        100
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "ff6130ccd8355329",
+      "sizeBytes": 27458,
+      "url": "packs/pack-081-100.v1.1.0.json",
+      "bundleUrl": "bundles/pack-081-100.v1.1.0.zip",
+      "bundleSha256": "627191c4318621ab",
+      "bundleSizeBytes": 812478
+    },
+    {
+      "packId": "pack-101-120",
       "version": "1.1.0",
       "range": [
         101,
-        200
+        120
       ],
-      "levelCount": 100,
+      "levelCount": 20,
       "bundled": false,
-      "sha256": "d9ee92c2e09fa238",
-      "sizeBytes": 135536,
-      "url": "packs/pack-101-200.v1.1.0.json"
+      "sha256": "7bc0888384181a00",
+      "sizeBytes": 26672,
+      "url": "packs/pack-101-120.v1.1.0.json",
+      "bundleUrl": "bundles/pack-101-120.v1.1.0.zip",
+      "bundleSha256": "da46bcd699cef96d",
+      "bundleSizeBytes": 709334
     },
     {
-      "packId": "pack-201-300",
+      "packId": "pack-121-140",
+      "version": "1.1.0",
+      "range": [
+        121,
+        140
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "917d941f69d5df1a",
+      "sizeBytes": 27467,
+      "url": "packs/pack-121-140.v1.1.0.json",
+      "bundleUrl": "bundles/pack-121-140.v1.1.0.zip",
+      "bundleSha256": "0f6a06ac604f8e2e",
+      "bundleSizeBytes": 1027216
+    },
+    {
+      "packId": "pack-141-160",
+      "version": "1.1.0",
+      "range": [
+        141,
+        160
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "bf417c62fbd2c99d",
+      "sizeBytes": 27249,
+      "url": "packs/pack-141-160.v1.1.0.json",
+      "bundleUrl": "bundles/pack-141-160.v1.1.0.zip",
+      "bundleSha256": "dc894187e9730620",
+      "bundleSizeBytes": 895079
+    },
+    {
+      "packId": "pack-161-180",
+      "version": "1.1.0",
+      "range": [
+        161,
+        180
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "bb805ed94ab1a85e",
+      "sizeBytes": 27311,
+      "url": "packs/pack-161-180.v1.1.0.json",
+      "bundleUrl": "bundles/pack-161-180.v1.1.0.zip",
+      "bundleSha256": "58fb4f91b0166a08",
+      "bundleSizeBytes": 1110915
+    },
+    {
+      "packId": "pack-181-200",
+      "version": "1.1.0",
+      "range": [
+        181,
+        200
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "8db210d224f38575",
+      "sizeBytes": 27237,
+      "url": "packs/pack-181-200.v1.1.0.json",
+      "bundleUrl": "bundles/pack-181-200.v1.1.0.zip",
+      "bundleSha256": "ef5ab4deea75d82f",
+      "bundleSizeBytes": 875569
+    },
+    {
+      "packId": "pack-201-220",
       "version": "1.1.0",
       "range": [
         201,
-        300
+        220
       ],
-      "levelCount": 100,
+      "levelCount": 20,
       "bundled": false,
-      "sha256": "d2709df7bc17f677",
-      "sizeBytes": 134754,
-      "url": "packs/pack-201-300.v1.1.0.json"
+      "sha256": "36bbbb0040276ae1",
+      "sizeBytes": 26177,
+      "url": "packs/pack-201-220.v1.1.0.json",
+      "bundleUrl": "bundles/pack-201-220.v1.1.0.zip",
+      "bundleSha256": "a8193c988eb16cb9",
+      "bundleSizeBytes": 821171
     },
     {
-      "packId": "pack-301-400",
+      "packId": "pack-221-240",
+      "version": "1.1.0",
+      "range": [
+        221,
+        240
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "962b55cc703acbca",
+      "sizeBytes": 27018,
+      "url": "packs/pack-221-240.v1.1.0.json",
+      "bundleUrl": "bundles/pack-221-240.v1.1.0.zip",
+      "bundleSha256": "93f8197d50e0a9d9",
+      "bundleSizeBytes": 923717
+    },
+    {
+      "packId": "pack-241-260",
+      "version": "1.1.0",
+      "range": [
+        241,
+        260
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "7fed81545096e749",
+      "sizeBytes": 27494,
+      "url": "packs/pack-241-260.v1.1.0.json",
+      "bundleUrl": "bundles/pack-241-260.v1.1.0.zip",
+      "bundleSha256": "6432221d163755c5",
+      "bundleSizeBytes": 936200
+    },
+    {
+      "packId": "pack-261-280",
+      "version": "1.1.0",
+      "range": [
+        261,
+        280
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "3bb0f63a25ce99ff",
+      "sizeBytes": 27144,
+      "url": "packs/pack-261-280.v1.1.0.json",
+      "bundleUrl": "bundles/pack-261-280.v1.1.0.zip",
+      "bundleSha256": "30a38283e4134e32",
+      "bundleSizeBytes": 1404348
+    },
+    {
+      "packId": "pack-281-300",
+      "version": "1.1.0",
+      "range": [
+        281,
+        300
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "9deef44da525bb05",
+      "sizeBytes": 27321,
+      "url": "packs/pack-281-300.v1.1.0.json",
+      "bundleUrl": "bundles/pack-281-300.v1.1.0.zip",
+      "bundleSha256": "36c0dc20505f1ff5",
+      "bundleSizeBytes": 1086880
+    },
+    {
+      "packId": "pack-301-320",
       "version": "1.1.0",
       "range": [
         301,
-        400
+        320
       ],
-      "levelCount": 100,
+      "levelCount": 20,
       "bundled": false,
-      "sha256": "a49daaf52ba57c41",
-      "sizeBytes": 137559,
-      "url": "packs/pack-301-400.v1.1.0.json"
+      "sha256": "6ab0f58cada89655",
+      "sizeBytes": 27829,
+      "url": "packs/pack-301-320.v1.1.0.json",
+      "bundleUrl": "bundles/pack-301-320.v1.1.0.zip",
+      "bundleSha256": "01e05e4e93a6ee41",
+      "bundleSizeBytes": 1162220
     },
     {
-      "packId": "pack-401-500",
+      "packId": "pack-321-340",
+      "version": "1.1.0",
+      "range": [
+        321,
+        340
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "bb013cc68183d8d4",
+      "sizeBytes": 27977,
+      "url": "packs/pack-321-340.v1.1.0.json",
+      "bundleUrl": "bundles/pack-321-340.v1.1.0.zip",
+      "bundleSha256": "75eba65cd2d61a98",
+      "bundleSizeBytes": 1295389
+    },
+    {
+      "packId": "pack-341-360",
+      "version": "1.1.0",
+      "range": [
+        341,
+        360
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "412c7ba114813b8a",
+      "sizeBytes": 27726,
+      "url": "packs/pack-341-360.v1.1.0.json",
+      "bundleUrl": "bundles/pack-341-360.v1.1.0.zip",
+      "bundleSha256": "a170a45ea521394a",
+      "bundleSizeBytes": 1337505
+    },
+    {
+      "packId": "pack-361-380",
+      "version": "1.1.0",
+      "range": [
+        361,
+        380
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "9df0bbe0f5d8cc72",
+      "sizeBytes": 27997,
+      "url": "packs/pack-361-380.v1.1.0.json",
+      "bundleUrl": "bundles/pack-361-380.v1.1.0.zip",
+      "bundleSha256": "cfdd68d84638ac22",
+      "bundleSizeBytes": 1154723
+    },
+    {
+      "packId": "pack-381-400",
+      "version": "1.1.0",
+      "range": [
+        381,
+        400
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "e646806d17b94a1c",
+      "sizeBytes": 26430,
+      "url": "packs/pack-381-400.v1.1.0.json",
+      "bundleUrl": "bundles/pack-381-400.v1.1.0.zip",
+      "bundleSha256": "3c8928b7ebc8ad77",
+      "bundleSizeBytes": 1190098
+    },
+    {
+      "packId": "pack-401-420",
       "version": "1.1.0",
       "range": [
         401,
+        420
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "21a595ec3ca0fc4e",
+      "sizeBytes": 27570,
+      "url": "packs/pack-401-420.v1.1.0.json",
+      "bundleUrl": "bundles/pack-401-420.v1.1.0.zip",
+      "bundleSha256": "07bfba190fa22c72",
+      "bundleSizeBytes": 1360887
+    },
+    {
+      "packId": "pack-421-440",
+      "version": "1.1.0",
+      "range": [
+        421,
+        440
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "cd2143717a4ec72d",
+      "sizeBytes": 28005,
+      "url": "packs/pack-421-440.v1.1.0.json",
+      "bundleUrl": "bundles/pack-421-440.v1.1.0.zip",
+      "bundleSha256": "a19debc856767a58",
+      "bundleSizeBytes": 1235557
+    },
+    {
+      "packId": "pack-441-460",
+      "version": "1.1.0",
+      "range": [
+        441,
+        460
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "2db9e1b770c76e55",
+      "sizeBytes": 27744,
+      "url": "packs/pack-441-460.v1.1.0.json",
+      "bundleUrl": "bundles/pack-441-460.v1.1.0.zip",
+      "bundleSha256": "7eddb6eaef9f920c",
+      "bundleSizeBytes": 1253909
+    },
+    {
+      "packId": "pack-461-480",
+      "version": "1.1.0",
+      "range": [
+        461,
+        480
+      ],
+      "levelCount": 20,
+      "bundled": false,
+      "sha256": "b452cf9e46f64bde",
+      "sizeBytes": 27126,
+      "url": "packs/pack-461-480.v1.1.0.json",
+      "bundleUrl": "bundles/pack-461-480.v1.1.0.zip",
+      "bundleSha256": "168faab1c9f43bba",
+      "bundleSizeBytes": 1213342
+    },
+    {
+      "packId": "pack-481-500",
+      "version": "1.1.0",
+      "range": [
+        481,
         500
       ],
-      "levelCount": 100,
+      "levelCount": 20,
       "bundled": false,
-      "sha256": "9721d9f457dc3b86",
-      "sizeBytes": 127793,
-      "url": "packs/pack-401-500.v1.1.0.json"
+      "sha256": "af6156820c896326",
+      "sizeBytes": 17748,
+      "url": "packs/pack-481-500.v1.1.0.json",
+      "bundleUrl": "bundles/pack-481-500.v1.1.0.zip",
+      "bundleSha256": "159095a0f1c36bae",
+      "bundleSizeBytes": 869203
     }
   ],
   "deltas": [
@@ -91,11 +410,30 @@
       "fromVersion": "1.0.0",
       "toVersion": "1.1.0",
       "addedPackIds": [
-        "pack-021-100",
-        "pack-101-200",
-        "pack-201-300",
-        "pack-301-400",
-        "pack-401-500"
+        "pack-021-040",
+        "pack-041-060",
+        "pack-061-080",
+        "pack-081-100",
+        "pack-101-120",
+        "pack-121-140",
+        "pack-141-160",
+        "pack-161-180",
+        "pack-181-200",
+        "pack-201-220",
+        "pack-221-240",
+        "pack-241-260",
+        "pack-261-280",
+        "pack-281-300",
+        "pack-301-320",
+        "pack-321-340",
+        "pack-341-360",
+        "pack-361-380",
+        "pack-381-400",
+        "pack-401-420",
+        "pack-421-440",
+        "pack-441-460",
+        "pack-461-480",
+        "pack-481-500"
       ],
       "updatedPackIds": [],
       "removedPackIds": [],

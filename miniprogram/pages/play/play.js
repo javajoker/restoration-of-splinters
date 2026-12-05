@@ -248,10 +248,73 @@ Page({
         reject(new Error('Canvas 未初始化'));
         return;
       }
-      const img = this._canvas.createImage();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error(`图片解码失败: ${src}`));
-      img.src = src;
+
+      // 主包静态路径（如 /assets/accidents/... 或 assets/bundled/...）先镜像至 USER_DATA_PATH，
+      // 彻底解决安卓微信真机在无 CDN / 离线模式下 Canvas 2D 无法直接加载主包路径的问题
+      let resolvedSrc = src;
+      if (
+        typeof src === 'string' &&
+        (src.startsWith('/assets/') || src.startsWith('assets/'))
+      ) {
+        resolvedSrc = catalogManager.resolvePackageAssetToUserPath(src);
+      }
+
+      const tryLoadSrc = (candidateSrc, onFail) => {
+        const img = this._canvas.createImage();
+        img.onload = () => resolve(img);
+        img.onerror = onFail;
+        img.src = candidateSrc;
+      };
+
+      const fallbackToBase64 = () => {
+        try {
+          const fs = wx.getFileSystemManager();
+          const readTargets = [resolvedSrc];
+          if (typeof src === 'string' && src !== resolvedSrc) {
+            readTargets.push(src.replace(/^\/+/, ''));
+          }
+          for (const target of readTargets) {
+            try {
+              const b64 = fs.readFileSync(target, 'base64');
+              if (b64) {
+                const mime = target.endsWith('.png')
+                  ? 'image/png'
+                  : target.endsWith('.jpg') || target.endsWith('.jpeg')
+                  ? 'image/jpeg'
+                  : 'image/webp';
+                tryLoadSrc(`data:${mime};base64,${b64}`, () =>
+                  reject(new Error(`图片解码失败: ${src}`))
+                );
+                return;
+              }
+            } catch {
+              // continue
+            }
+          }
+          reject(new Error(`图片解码失败: ${src}`));
+        } catch {
+          reject(new Error(`图片解码失败: ${src}`));
+        }
+      };
+
+      tryLoadSrc(resolvedSrc, () => {
+        // 二级兜底：尝试 wx.getImageInfo 解析真机本地路径，再失败则走 base64
+        if (typeof wx.getImageInfo === 'function') {
+          wx.getImageInfo({
+            src: typeof src === 'string' && src.startsWith('assets/') ? `/${src}` : src,
+            success(info) {
+              if (info && info.path && info.path !== resolvedSrc) {
+                tryLoadSrc(info.path, fallbackToBase64);
+              } else {
+                fallbackToBase64();
+              }
+            },
+            fail: fallbackToBase64,
+          });
+        } else {
+          fallbackToBase64();
+        }
+      });
     });
   },
 

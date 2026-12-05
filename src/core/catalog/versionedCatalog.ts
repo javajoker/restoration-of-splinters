@@ -24,6 +24,10 @@ export interface LevelPackMeta {
   sha256: string;
   sizeBytes: number;
   url: string;
+  /** 可选：该分包完整资源压缩包（内含本包全部主图 + 缩略图，供小程序按需 ZIP 下载与离线解压） */
+  bundleUrl?: string;
+  bundleSha256?: string;
+  bundleSizeBytes?: number;
 }
 
 /**

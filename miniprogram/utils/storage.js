@@ -13,6 +13,7 @@ function defaultConfig() {
     sound_enabled: true,
     haptics_enabled: true,
     cdn_base_url: cdnConfig.defaultCdnBaseUrl,
+    cdn_download_mode: 'zip', // 'zip' 按需分包压缩包（含主图+缩略图） | 'single' 单关按需下载
   };
 }
 
@@ -31,6 +32,7 @@ function loadConfig() {
           typeof raw.cdn_base_url === 'string' && raw.cdn_base_url.trim()
             ? raw.cdn_base_url.trim().replace(/\/+$/, '')
             : cdnConfig.defaultCdnBaseUrl,
+        cdn_download_mode: raw.cdn_download_mode === 'single' ? 'single' : 'zip',
       };
       return { ...cachedConfig };
     }
@@ -52,6 +54,7 @@ function saveConfig(patch) {
       typeof merged.cdn_base_url === 'string' && merged.cdn_base_url.trim()
         ? merged.cdn_base_url.trim().replace(/\/+$/, '')
         : cdnConfig.defaultCdnBaseUrl,
+    cdn_download_mode: merged.cdn_download_mode === 'single' ? 'single' : 'zip',
   };
   try {
     wx.setStorageSync(CONFIG_KEY, cachedConfig);

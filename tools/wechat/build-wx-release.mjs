@@ -5,23 +5,40 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
 import sharp from 'sharp';
+import { createZipBuffer } from './zip-builder.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
 
 const BUNDLED_COUNT = 20;
-const PACK_RANGES = [
-  [1, 20],
-  [21, 100],
-  [101, 200],
-  [201, 300],
-  [301, 400],
-  [401, 500],
-];
+const REMOTE_PACK_SIZE = 20; // 每 20 关打一个紧凑版本化 ZIP 分包（约 0.9~1.3 MB），按需秒下秒解压
 
-function sha256Short(str) {
-  return crypto.createHash('sha256').update(str).digest('hex').slice(0, 16);
+function buildPackRanges(totalLevels) {
+  const ranges = [[1, Math.min(BUNDLED_COUNT, totalLevels)]];
+  for (let start = BUNDLED_COUNT + 1; start <= totalLevels; start += REMOTE_PACK_SIZE) {
+    ranges.push([start, Math.min(totalLevels, start + REMOTE_PACK_SIZE - 1)]);
+  }
+  return ranges;
+}
+
+function sha256Short(bufOrStr) {
+  return crypto.createHash('sha256').update(bufOrStr).digest('hex').slice(0, 16);
+}
+
+function safeCacheStem(levelId, assetVersion) {
+  const cleanId = String(levelId).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const cleanVer = String(assetVersion || '1.0.0').replace(/[^a-zA-Z0-9_.-]/g, '_');
+  return `${cleanId}__v${cleanVer}`;
+}
+
+async function fileExists(p) {
+  try {
+    await fs.access(p);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function dirSizeBytes(dir) {
@@ -32,7 +49,7 @@ async function dirSizeBytes(dir) {
       const full = path.join(dir, e.name);
       if (e.isDirectory()) {
         total += await dirSizeBytes(full);
-      } else {
+      } else if (!e.name.endsWith('.md')) {
         const st = await fs.stat(full);
         total += st.size;
       }
@@ -76,9 +93,11 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
   const miniDataDir = path.join(miniRoot, 'data');
   const miniBundledLevelsDir = path.join(miniRoot, 'assets/bundled/levels');
   const miniAccidentsDir = path.join(miniRoot, 'assets/accidents');
+  const miniUiDir = path.join(miniRoot, 'assets/ui');
 
   const cdnRoot = path.join(PROJECT_ROOT, 'cdn-dist');
   const cdnPacksDir = path.join(cdnRoot, 'packs');
+  const cdnBundlesDir = path.join(cdnRoot, 'bundles');
   const cdnLevelsDir = path.join(cdnRoot, 'assets/imported/levels');
   const publicCdnDir = path.join(PROJECT_ROOT, 'public/cdn');
   const publicCdnPacksDir = path.join(publicCdnDir, 'packs');
@@ -86,6 +105,7 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
   await Promise.all([
     fs.mkdir(miniLibDir, { recursive: true }),
     fs.mkdir(miniDataDir, { recursive: true }),
+    fs.mkdir(miniUiDir, { recursive: true }),
     fs.rm(miniBundledLevelsDir, { recursive: true, force: true }).then(() =>
       fs.mkdir(miniBundledLevelsDir, { recursive: true })
     ),
@@ -95,6 +115,7 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
     fs.rm(cdnRoot, { recursive: true, force: true }).then(() =>
       Promise.all([
         fs.mkdir(cdnPacksDir, { recursive: true }),
+        fs.mkdir(cdnBundlesDir, { recursive: true }),
         fs.mkdir(cdnLevelsDir, { recursive: true }),
       ])
     ),
@@ -115,7 +136,15 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
     target: 'es2020',
   });
 
-  // 2. 为小程序主包轻量压缩 4 套意外背景图 + 4 个角色立绘（确保整包 < 2MB）
+  // 2. 轻量压缩开机画面（若存在）+ 4 套意外背景图 + 4 个角色立绘
+  const splashSrc = path.join(PROJECT_ROOT, 'public/assets/ui/splash-bg.webp');
+  if (await fileExists(splashSrc)) {
+    await sharp(splashSrc)
+      .resize(540, 960, { fit: 'cover' })
+      .webp({ quality: 78 })
+      .toFile(path.join(miniUiDir, 'splash-bg.webp'));
+  }
+
   const accidentBgFiles = [
     'bg-study-cabinet.webp',
     'bg-living-console.webp',
@@ -141,11 +170,13 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
       .toFile(path.join(miniAccidentsDir, dst));
   }
 
-  // 3. 拆分前 20 关至小程序主包（轻量化 WebP 控制体积）+ 后 480 关全部输出至 cdn-dist/
+  // 3. 前 20 关内置主包 + 后 480 关按每 20 关生成独立 JSON 元数据与 ZIP 离线资源包（含主图 + 缩略图）
+  const packRanges = buildPackRanges(allLevels.length);
   const packsMeta = [];
   let bundledPackPayload = null;
+  let totalZipBytes = 0;
 
-  for (const [start, end] of PACK_RANGES) {
+  for (const [start, end] of packRanges) {
     const slice = allLevels.filter((l) => l.order >= start && l.order <= end);
     if (slice.length === 0) continue;
 
@@ -153,6 +184,7 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
     const packId = `pack-${String(start).padStart(3, '0')}-${String(end).padStart(3, '0')}`;
     const packVersion = bundled ? '1.0.0' : catalogVersion;
     const versionedLevels = [];
+    const zipEntries = [];
 
     for (const lvl of slice) {
       const srcMain = path.join(PROJECT_ROOT, 'public', lvl.imageUrl.replace(/^\.?\//, ''));
@@ -161,7 +193,6 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
       const thumbName = path.basename(srcThumb);
 
       if (bundled) {
-        // 小程序主包前 20 关做适度移动端压缩（宽/高 <= 640px，缩略图 <= 160px），保证 20 关总计仅 ~550KB！
         await sharp(srcMain)
           .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
           .webp({ quality: 74, alphaQuality: 84 })
@@ -172,15 +203,25 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
           .toFile(path.join(miniBundledLevelsDir, thumbName));
       }
 
-      // 全量关卡同样同步至 cdn-dist（支持热更新与 Web/小程序统一 CDN 访问）
+      // 全量单文件同步至 cdn-dist（兼容按需单图降级与 Web 访问）
       await fs.copyFile(srcMain, path.join(cdnLevelsDir, mainName));
       await fs.copyFile(srcThumb, path.join(cdnLevelsDir, thumbName));
+
+      // 远程分包同时将主图与缩略图直接按本地缓存命名打入 ZIP（小程序 fs.unzip 一步解压即可 100% 离线玩）
+      if (!bundled) {
+        const stem = safeCacheStem(lvl.id, packVersion);
+        const [mainBuf, thumbBuf] = await Promise.all([
+          fs.readFile(srcMain),
+          fs.readFile(srcThumb),
+        ]);
+        zipEntries.push({ name: `${stem}.webp`, data: mainBuf, compress: false });
+        zipEntries.push({ name: `${stem}.thumb.webp`, data: thumbBuf, compress: false });
+      }
 
       versionedLevels.push({
         ...lvl,
         imageUrl: bundled ? `assets/bundled/levels/${mainName}` : `assets/imported/levels/${mainName}`,
         thumbUrl: bundled ? `assets/bundled/levels/${thumbName}` : `assets/imported/levels/${thumbName}`,
-        // Web 端始终对应 public/assets/imported/levels/
         webImageUrl: `assets/imported/levels/${mainName}`,
         webThumbUrl: `assets/imported/levels/${thumbName}`,
         packId,
@@ -208,6 +249,25 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
       bundledPackPayload = payload;
     }
 
+    let bundleUrl;
+    let bundleSha256;
+    let bundleSizeBytes;
+
+    if (!bundled) {
+      zipEntries.push({
+        name: `${packId}.manifest.json`,
+        data: Buffer.from(packJsonStr, 'utf8'),
+        compress: true,
+      });
+      const zipBuf = createZipBuffer(zipEntries);
+      const zipFileName = `${packId}.v${packVersion}.zip`;
+      await fs.writeFile(path.join(cdnBundlesDir, zipFileName), zipBuf);
+      bundleUrl = `bundles/${zipFileName}`;
+      bundleSha256 = sha256Short(zipBuf);
+      bundleSizeBytes = zipBuf.length;
+      totalZipBytes += zipBuf.length;
+    }
+
     packsMeta.push({
       packId,
       version: packVersion,
@@ -217,10 +277,11 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
       sha256,
       sizeBytes: Buffer.byteLength(packJsonStr, 'utf8'),
       url: `packs/${packFileName}`,
+      ...(bundleUrl ? { bundleUrl, bundleSha256, bundleSizeBytes } : {}),
     });
   }
 
-  // 4. 生成动态版本索引 catalog.index.json（含 deltas 增量记录）
+  // 4. 生成动态版本索引 catalog.index.json（含分包 ZIP 摘要与跨版本 deltas）
   const remotePackIds = packsMeta.filter((p) => !p.bundled).map((p) => p.packId);
   const catalogIndex = {
     schemaVersion: 1,
@@ -246,7 +307,6 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
   const indexStr = JSON.stringify(catalogIndex, null, 2);
   await fs.writeFile(path.join(cdnRoot, 'catalog.index.json'), `${indexStr}\n`, 'utf8');
 
-  // Web H5 端 public/cdn/catalog.index.json 使用相对路径 ./ 以便本地/静态站零配置开箱体验版本增量加载
   const webIndex = {
     ...catalogIndex,
     cdnBaseUrl: '.',
@@ -269,6 +329,8 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
     bundledCount: BUNDLED_COUNT,
     remoteCount: allLevels.length - BUNDLED_COUNT,
     packCount: packsMeta.length,
+    zipPackCount: packsMeta.filter((p) => !!p.bundleUrl).length,
+    totalZipBytes,
     catalogVersion,
     miniPackageBytes: miniBytes,
     cdnDistBytes: cdnBytes,
@@ -280,10 +342,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   buildWechatAndCdnRelease(opts)
     .then((res) => {
       const miniMb = (res.miniPackageBytes / (1024 * 1024)).toFixed(2);
+      const zipMb = (res.totalZipBytes / (1024 * 1024)).toFixed(2);
       const cdnMb = (res.cdnDistBytes / (1024 * 1024)).toFixed(2);
       console.log(`[wx:build] 构建完成！版本 v${res.catalogVersion}`);
-      console.log(`  - 小程序内置主包：前 ${res.bundledCount} 关 + 4 套意外场景 + 核心算法包 = ${miniMb} MB (微信主包上限 2.00 MB)`);
-      console.log(`  - CDN 动态分包 (${res.packCount} 个分包，含第 21~${res.totalLevels} 关)：${cdnMb} MB -> cdn-dist/`);
+      console.log(`  - 小程序内置主包：前 ${res.bundledCount} 关 + 开机画 + 4 套意外场景 + 核心包 = ${miniMb} MB (微信主包上限 2.00 MB)`);
+      console.log(`  - CDN 按需 ZIP 增量分包 (${res.zipPackCount} 个压缩包，每包 20 关含主图+缩略图)：${zipMb} MB -> cdn-dist/bundles/`);
+      console.log(`  - CDN 全量发布目录总计：${cdnMb} MB -> cdn-dist/`);
       if (res.miniPackageBytes > 2 * 1024 * 1024) {
         console.warn('[wx:build] 警告：miniprogram/ 目录超过 2MB，建议进一步调低内置图片质量！');
         process.exitCode = 1;

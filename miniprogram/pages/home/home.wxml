@@ -14,8 +14,8 @@
   <!-- 版本与资源状态条 -->
   <view class="meta-banner glass-panel">
     <view class="meta-info">
-      <text class="meta-title">博物馆修复馆藏 · 共 {{totalLevels}} 关</text>
-      <text class="meta-sub">主包内置 {{bundledCount}} 关 · CDN 动态增量 {{remoteCount}} 关</text>
+      <text class="meta-title">博物馆修复馆藏 · 已修复 {{clearedCount}} / {{totalLevels}} 关</text>
+      <text class="meta-sub">已离线可用 {{offlineReadyCount}} 关（内置 {{bundledCount}} · 按需 ZIP 缓存）</text>
     </view>
     <view class="sync-pill" bindtap="checkIncrementalUpdate">
       {{syncing ? '同步中…' : '检查更新'}}
@@ -63,7 +63,7 @@
       <view
         wx:for="{{visibleLevels}}"
         wx:key="id"
-        class="level-card glass-panel"
+        class="level-card glass-panel {{item.cleared ? 'cleared' : ''}}"
         data-id="{{item.id}}"
         bindtap="onOpenLevel"
       >
@@ -76,12 +76,15 @@
           />
           <view class="order-tag">No.{{item.orderText}}</view>
           <view class="source-tag tag-pill tag-{{item.cacheStatus}}">{{item.cacheLabel}}</view>
+          <view class="cleared-ribbon" wx:if="{{item.cleared}}">✓ 已修复</view>
+          <view class="cleared-seal" wx:if="{{item.cleared}}">缮</view>
         </view>
         <view class="card-body">
           <text class="card-title">{{item.title}}</text>
           <view class="card-meta">
-            <text class="piece-info">{{item.pieceCount}}片 · {{item.subtitleShort}}</text>
-            <text class="star-info" wx:if="{{item.bestStars > 0}}">{{item.starsText}}</text>
+            <text class="piece-info">{{item.pieceCount}}片 · {{item.cleared ? '最佳 ' + item.bestTimeText : item.subtitleShort}}</text>
+            <text class="star-info" wx:if="{{item.cleared}}">{{item.starsText}}</text>
+            <text class="pending-info" wx:else>待修复</text>
           </view>
         </view>
       </view>
@@ -155,6 +158,26 @@
           color="#d4af37"
           bindchange="onToggleSound"
         />
+      </view>
+
+      <view class="setting-section">
+        <text class="setting-label">CDN 按需更新模式（版本增量加载）</text>
+        <view class="table-grid">
+          <view
+            class="table-chip {{config.cdn_download_mode !== 'single' ? 'active' : ''}}"
+            data-mode="zip"
+            bindtap="onSelectDownloadMode"
+          >
+            分包压缩包 ZIP（推荐·含缩略图）
+          </view>
+          <view
+            class="table-chip {{config.cdn_download_mode === 'single' ? 'active' : ''}}"
+            data-mode="single"
+            bindtap="onSelectDownloadMode"
+          >
+            单关按需缓存
+          </view>
+        </view>
       </view>
 
       <view class="setting-section">

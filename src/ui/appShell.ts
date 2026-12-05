@@ -234,14 +234,12 @@ export class AppShell {
     const el = document.createElement('div');
     el.className = 'screen splash-screen';
     el.innerHTML = `
-      <div class="splash-glow"></div>
+      <img class="splash-bg-img" src="./assets/ui/splash-bg.webp" alt="" />
+      <div class="splash-scrim"></div>
       <div class="splash-hero">
         <div class="splash-seal">宋韵金缮 · 博物馆修复室</div>
         <h1 class="splash-title">碎 境 重 构</h1>
         <p class="splash-sub">RESTORATION OF SPLINTERS</p>
-        <div class="splash-emblem" aria-hidden="true">
-          <div class="splash-emblem-inner">缮</div>
-        </div>
         <p class="splash-tagline">残片逢金生新脉 · 五百珍藏待重圆</p>
       </div>
       <div class="splash-boot-card">
@@ -981,7 +979,7 @@ export class AppShell {
     const el = this.homeScreen.querySelector<HTMLElement>('[data-catalog-meta-text]');
     if (!el) return;
     const info = getWebCatalogInfo();
-    el.textContent = `目录 v${info.catalogVersion} · 内置 ${info.bundledCount} 关 · CDN 动态 ${info.remoteCount} 关`;
+    el.textContent = `目录 v${info.catalogVersion} · 已修复 ${this.galleryItems.length}/${info.totalLevels} · 内置 ${info.bundledCount} / 按需 ZIP ${info.remoteCount}`;
   }
 
   private renderHomeBanner(): void {
@@ -1061,19 +1059,19 @@ export class AppShell {
       const sourceCls = assetMeta.bundled ? 'bundled' : assetMeta.cached ? 'cached' : 'cdn';
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'level-card';
+      card.className = `level-card${rec ? ' cleared' : ''}`;
       card.innerHTML = `
         <div class="level-thumb-box">
           <img src="${thumbUrl}" alt="${level.name}" loading="lazy" decoding="async" />
           <span class="level-badge">No.${String(level.order).padStart(3, '0')} · ${level.fragmentCount}片</span>
           <span class="level-source-pill ${sourceCls}">${sourceText}</span>
-          ${rec ? '<span class="seal-cleared">缮</span>' : ''}
+          ${rec ? '<span class="cleared-ribbon">✓ 已修复</span><span class="seal-cleared">缮</span>' : ''}
         </div>
         <div class="level-card-body">
           <div class="level-card-name">${level.name}</div>
           <div class="level-card-meta">
-            <span>${level.era.split('·')[0].trim()}</span>
-            <span class="stars-inline">${rec ? '★'.repeat(rec.bestStars) + '☆'.repeat(3 - rec.bestStars) : '未修复'}</span>
+            <span>${rec ? `最佳 ${Math.max(1, Math.round(rec.bestTimeSec))}秒` : level.era.split('·')[0].trim()}</span>
+            <span class="stars-inline">${rec ? '★'.repeat(rec.bestStars) + '☆'.repeat(3 - rec.bestStars) : '待修复'}</span>
           </div>
         </div>
       `;

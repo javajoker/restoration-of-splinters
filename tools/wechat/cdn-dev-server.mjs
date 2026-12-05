@@ -8,9 +8,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const CDN_ROOT = path.resolve(__dirname, '../../cdn-dist');
 const PORT = Number(process.env.CDN_PORT || 4180);
+const HOST = process.env.CDN_HOST || '127.0.0.1';
 
 const MIME = {
   '.json': 'application/json; charset=utf-8',
+  '.zip': 'application/zip',
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -56,8 +58,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`[cdn-dev-server] 模拟 CDN 已启动：http://127.0.0.1:${PORT}/`);
-  console.log(`  索引地址：http://127.0.0.1:${PORT}/catalog.index.json`);
-  console.log(`  请在微信开发者工具「详情 → 本地设置」勾选「不校验合法域名」即可联调第 21~500 关增量加载！`);
+server.listen(PORT, HOST, () => {
+  console.log(`[cdn-dev-server] 模拟 CDN 已启动：http://${HOST}:${PORT}/`);
+  console.log(`  索引地址：http://${HOST}:${PORT}/catalog.index.json`);
+  console.log(`  ZIP 分包：http://${HOST}:${PORT}/bundles/pack-021-040.v1.1.0.zip`);
+  console.log(`  提示：真机局域网调试可执行 CDN_HOST=0.0.0.0 npm run cdn:serve`);
 });

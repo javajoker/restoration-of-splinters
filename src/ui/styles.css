@@ -1457,3 +1457,51 @@ dialog.app-dialog::backdrop {
 .zoom-indicator {
   cursor: pointer;
 }
+
+
+/* ===== 手绘开机画面背景 & 已完成关卡标注 ===== */
+.splash-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+.splash-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    180deg,
+    rgba(14, 11, 9, 0.72) 0%,
+    rgba(14, 11, 9, 0.14) 36%,
+    rgba(14, 11, 9, 0.12) 60%,
+    rgba(14, 11, 9, 0.88) 100%
+  );
+  pointer-events: none;
+}
+
+.splash-tagline {
+  margin-top: 10px;
+}
+
+.level-card.cleared {
+  border-color: rgba(232, 194, 92, 0.75);
+  box-shadow: 0 6px 20px rgba(212, 175, 55, 0.16);
+}
+
+.cleared-ribbon {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #c64532 0%, #9b2d1f 100%);
+  border: 1px solid rgba(255, 226, 190, 0.55);
+  color: #fff6ea;
+  font-size: 10px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}

@@ -1,19 +1,16 @@
 <view class="splash-root">
-  <view class="bg-glow"></view>
+  <!-- 全屏手绘宋韵金缮开机画面（纯位图画作，零 SVG） -->
+  <image
+    class="splash-bg-img"
+    src="/assets/ui/splash-bg.webp"
+    mode="aspectFill"
+  />
+  <view class="splash-scrim"></view>
 
   <view class="hero-block">
     <view class="seal-badge">宋韵金缮 · 博物馆修复室</view>
     <text class="brand-title">碎境重构</text>
     <text class="brand-sub">RESTORATION OF SPLINTERS</text>
-
-    <view class="emblem-ring">
-      <view class="emblem-inner">
-        <text class="emblem-char">缮</text>
-      </view>
-      <view class="gold-crack crack-1"></view>
-      <view class="gold-crack crack-2"></view>
-    </view>
-
     <text class="tagline">残片逢金生新脉 · 五百珍藏待重圆</text>
   </view>
 
@@ -64,6 +61,6 @@
   </view>
 
   <view class="footer-note">
-    <text>主包内置前 20 关 · 第 21–500 关按版本增量从 CDN 加载</text>
+    <text>主包内置前 20 关 · 其余关卡按版本 ZIP 增量离线缓存</text>
   </view>
 </view>
