@@ -116,22 +116,6 @@
         </view>
       </view>
 
-      <view class="zoom-bar">
-        <text class="zoom-label">全屏缩放 {{zoomPct}}%</text>
-        <slider
-          class="zoom-slider"
-          min="100"
-          max="300"
-          step="10"
-          value="{{zoomPct}}"
-          activeColor="#d4af37"
-          backgroundColor="rgba(255,255,255,0.16)"
-          block-size="18"
-          bindchanging="onZoomChange"
-          bindchange="onZoomChange"
-        />
-      </view>
-
       <text class="detail-sub">{{activeItem.subtitle}}</text>
       <scroll-view class="detail-desc-box" scroll-y="true">
         <text class="detail-desc">{{activeItem.description}}</text>

@@ -2,10 +2,20 @@
   "description": "碎境重构 · Restoration of Splinters 微信小程序工程",
   "packOptions": {
     "ignore": [
-      { "type": "file", "value": "README.md" },
-      { "type": "glob", "value": "**/*.md" },
-      { "type": "file", "value": ".DS_Store" }
-    ]
+      {
+        "value": "README.md",
+        "type": "file"
+      },
+      {
+        "value": "**/*.md",
+        "type": "glob"
+      },
+      {
+        "value": ".DS_Store",
+        "type": "file"
+      }
+    ],
+    "include": []
   },
   "setting": {
     "urlCheck": false,
@@ -32,11 +42,23 @@
     "bundle": false,
     "useIsolateContext": true,
     "useCompilerModule": true,
-    "userConfirmedUseCompilerModuleSwitch": false
+    "userConfirmedUseCompilerModuleSwitch": false,
+    "compileWorklet": false,
+    "uglifyFileName": false,
+    "packNpmManually": false,
+    "packNpmRelationList": [],
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false
   },
   "compileType": "miniprogram",
   "libVersion": "3.4.0",
   "appid": "touristappid",
   "projectname": "restoration-of-splinters",
-  "condition": {}
+  "condition": {},
+  "simulatorPluginLibVersion": {},
+  "editorSetting": {}
 }

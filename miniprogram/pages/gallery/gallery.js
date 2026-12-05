@@ -162,16 +162,6 @@ Page({
     }
   },
 
-  onZoomChange(e) {
-    const pct = Math.max(100, Math.min(300, Number(e.detail.value || 100)));
-    const scale = Number((pct / 100).toFixed(2));
-    this.setData({
-      zoomPct: pct,
-      zoomScale: scale,
-      isZoomFullscreen: pct > 105,
-    });
-  },
-
   onQuickZoom(e) {
     audio.playClick();
     const pct = Number(e.currentTarget.dataset.pct || 100);

@@ -356,27 +356,9 @@
   color: #f6efe2;
 }
 
-.zoom-bar {
-  margin-top: 14rpx;
-  display: flex;
-  align-items: center;
-  gap: 16rpx;
-}
-
-.zoom-label {
-  font-size: 22rpx;
-  color: #e6c565;
-  white-space: nowrap;
-}
-
-.zoom-slider {
-  flex: 1;
-  margin: 0;
-}
-
 .detail-sub {
   display: block;
-  margin-top: 8rpx;
+  margin-top: 10rpx;
   font-size: 22rpx;
   color: #c8bba6;
 }
