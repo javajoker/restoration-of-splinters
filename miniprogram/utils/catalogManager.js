@@ -3,9 +3,9 @@ const bundledPack = require('../data/bundled-pack');
 const cdnConfig = require('../data/cdn-config');
 const storage = require('./storage');
 
-const CATALOG_STATE_KEY = 'splinters_wx_catalog_state_v2';
+const CATALOG_STATE_KEY = 'splinters_wx_catalog_state_v3';
 const CACHE_DIR = `${wx.env.USER_DATA_PATH}/splinters_cache`;
-const PKG_MIRROR_DIR = `${wx.env.USER_DATA_PATH}/splinters_pkg_v1`;
+const PKG_MIRROR_DIR = `${wx.env.USER_DATA_PATH}/splinters_pkg_v2`;
 
 let catalogState = null;
 let allLevelsCache = [];
@@ -37,12 +37,21 @@ function safeCacheStem(levelId, assetVersion) {
   return `${cleanId}__v${cleanVer}`;
 }
 
+function getExtFromUrl(url, fallback = 'png') {
+  const clean = String(url || '').split('?')[0].toLowerCase();
+  if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'jpg';
+  if (clean.endsWith('.png')) return 'png';
+  return fallback;
+}
+
 function getCachedMainPath(level) {
-  return `${CACHE_DIR}/${safeCacheStem(level.id, level.assetVersion)}.webp`;
+  const ext = getExtFromUrl(level.imageUrl, level.is25D ? 'png' : 'jpg');
+  return `${CACHE_DIR}/${safeCacheStem(level.id, level.assetVersion)}.${ext}`;
 }
 
 function getCachedThumbPath(level) {
-  return `${CACHE_DIR}/${safeCacheStem(level.id, level.assetVersion)}.thumb.webp`;
+  const ext = getExtFromUrl(level.thumbUrl || level.imageUrl, level.is25D ? 'png' : 'jpg');
+  return `${CACHE_DIR}/${safeCacheStem(level.id, level.assetVersion)}.thumb.${ext}`;
 }
 
 function fileExists(filePath) {
@@ -178,8 +187,10 @@ function evictInvalidatedImages(levelIds) {
 function evictOlderVersionForLevel(level) {
   const fs = wx.getFileSystemManager();
   const stem = safeCacheStem(level.id, level.assetVersion);
-  const keepMain = `${stem}.webp`;
-  const keepThumb = `${stem}.thumb.webp`;
+  const mainExt = getExtFromUrl(level.imageUrl, level.is25D ? 'png' : 'jpg');
+  const thumbExt = getExtFromUrl(level.thumbUrl || level.imageUrl, mainExt);
+  const keepMain = `${stem}.${mainExt}`;
+  const keepThumb = `${stem}.thumb.${thumbExt}`;
   const prefix = `${String(level.id).replace(/[^a-zA-Z0-9_-]/g, '_')}__v`;
   try {
     const files = fs.readdirSync(CACHE_DIR);

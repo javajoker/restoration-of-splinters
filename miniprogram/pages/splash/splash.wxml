@@ -2,7 +2,7 @@
   <!-- 全屏手绘宋韵金缮开机画面（纯位图画作，零 SVG） -->
   <image
     class="splash-bg-img"
-    src="/assets/ui/splash-bg.webp"
+    src="/assets/ui/splash-bg.jpg"
     mode="aspectFill"
   />
   <view class="splash-scrim"></view>

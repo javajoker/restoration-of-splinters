@@ -12,7 +12,8 @@ const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
 
 const BUNDLED_COUNT = 20;
-const REMOTE_PACK_SIZE = 20; // 每 20 关打一个紧凑版本化 ZIP 分包（约 0.9~1.3 MB），按需秒下秒解压
+const REMOTE_PACK_SIZE = 20; // 每 20 关打一个紧凑版本化 ZIP 分包，内含主图与缩略图（全 PNG/JPG，零 WebP）
+const CONCURRENCY = 12;
 
 function buildPackRanges(totalLevels) {
   const ranges = [[1, Math.min(BUNDLED_COUNT, totalLevels)]];
@@ -60,6 +61,51 @@ async function dirSizeBytes(dir) {
   return total;
 }
 
+async function mapWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  async function runner() {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => runner());
+  await Promise.all(workers);
+  return results;
+}
+
+/**
+ * 微信全端兼容转码（零 WebP）：
+ * - 透明去底器物 / 角色立绘 -> 调色板量化 PNG（保留完整 Alpha 通道且体积小 3~4 倍）
+ * - 不透明画作 / 场景背景 -> MozJPEG JPG（体积极小、真机解码零兼容风险）
+ */
+async function encodeWxImageBuffer(srcPath, { maxDim, transparent, quality }) {
+  const pipe = sharp(srcPath).resize(maxDim, maxDim, {
+    fit: 'inside',
+    withoutEnlargement: true,
+  });
+
+  if (transparent) {
+    return pipe
+      .png({
+        palette: true,
+        quality,
+        compressionLevel: 9,
+        effort: 7,
+      })
+      .toBuffer();
+  }
+  return pipe
+    .flatten({ background: '#14110f' })
+    .jpeg({
+      quality,
+      mozjpeg: true,
+      progressive: false,
+    })
+    .toBuffer();
+}
+
 function parseArgs(argv) {
   const opts = {
     catalogVersion: '1.1.0',
@@ -105,7 +151,9 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
   await Promise.all([
     fs.mkdir(miniLibDir, { recursive: true }),
     fs.mkdir(miniDataDir, { recursive: true }),
-    fs.mkdir(miniUiDir, { recursive: true }),
+    fs.rm(miniUiDir, { recursive: true, force: true }).then(() =>
+      fs.mkdir(miniUiDir, { recursive: true })
+    ),
     fs.rm(miniBundledLevelsDir, { recursive: true, force: true }).then(() =>
       fs.mkdir(miniBundledLevelsDir, { recursive: true })
     ),
@@ -136,41 +184,46 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
     target: 'es2020',
   });
 
-  // 2. 轻量压缩开机画面（若存在）+ 4 套意外背景图 + 4 个角色立绘
+  // 2. 主包 UI 开机画面（JPG）+ 4 套意外背景图（JPG）+ 4 个透明角色立绘（调色板 PNG）
   const splashSrc = path.join(PROJECT_ROOT, 'public/assets/ui/splash-bg.webp');
   if (await fileExists(splashSrc)) {
     await sharp(splashSrc)
       .resize(540, 960, { fit: 'cover' })
-      .webp({ quality: 78 })
-      .toFile(path.join(miniUiDir, 'splash-bg.webp'));
+      .flatten({ background: '#14110f' })
+      .jpeg({ quality: 78, mozjpeg: true })
+      .toFile(path.join(miniUiDir, 'splash-bg.jpg'));
   }
 
   const accidentBgFiles = [
-    'bg-study-cabinet.webp',
-    'bg-living-console.webp',
-    'bg-nursery-shelf.webp',
-    'bg-kitchen-dresser.webp',
+    ['bg-study-cabinet.webp', 'bg-study-cabinet.jpg'],
+    ['bg-living-console.webp', 'bg-living-console.jpg'],
+    ['bg-nursery-shelf.webp', 'bg-nursery-shelf.jpg'],
+    ['bg-kitchen-dresser.webp', 'bg-kitchen-dresser.jpg'],
   ];
-  for (const f of accidentBgFiles) {
-    await sharp(path.join(PROJECT_ROOT, 'public/assets/accidents', f))
+  for (const [srcName, dstName] of accidentBgFiles) {
+    await sharp(path.join(PROJECT_ROOT, 'public/assets/accidents', srcName))
       .resize(450, 800, { fit: 'cover' })
-      .webp({ quality: 72 })
-      .toFile(path.join(miniAccidentsDir, f));
-  }
-  const actorFiles = [
-    [path.join(PROJECT_ROOT, 'public/assets/ui/mischievous-cat.webp'), 'mischievous-cat.webp'],
-    [path.join(PROJECT_ROOT, 'public/assets/accidents/dog-chase.webp'), 'dog-chase.webp'],
-    [path.join(PROJECT_ROOT, 'public/assets/accidents/curious-toddler.webp'), 'curious-toddler.webp'],
-    [path.join(PROJECT_ROOT, 'public/assets/accidents/mouse-dash.webp'), 'mouse-dash.webp'],
-  ];
-  for (const [src, dst] of actorFiles) {
-    await sharp(src)
-      .resize(340, 340, { fit: 'inside' })
-      .webp({ quality: 78, alphaQuality: 88 })
-      .toFile(path.join(miniAccidentsDir, dst));
+      .flatten({ background: '#14110f' })
+      .jpeg({ quality: 74, mozjpeg: true })
+      .toFile(path.join(miniAccidentsDir, dstName));
   }
 
-  // 3. 前 20 关内置主包 + 后 480 关按每 20 关生成独立 JSON 元数据与 ZIP 离线资源包（含主图 + 缩略图）
+  const actorFiles = [
+    [path.join(PROJECT_ROOT, 'public/assets/ui/mischievous-cat.webp'), 'mischievous-cat.png'],
+    [path.join(PROJECT_ROOT, 'public/assets/accidents/dog-chase.webp'), 'dog-chase.png'],
+    [path.join(PROJECT_ROOT, 'public/assets/accidents/curious-toddler.webp'), 'curious-toddler.png'],
+    [path.join(PROJECT_ROOT, 'public/assets/accidents/mouse-dash.webp'), 'mouse-dash.png'],
+  ];
+  for (const [src, dst] of actorFiles) {
+    const pngBuf = await encodeWxImageBuffer(src, {
+      maxDim: 280,
+      transparent: true,
+      quality: 75,
+    });
+    await fs.writeFile(path.join(miniAccidentsDir, dst), pngBuf);
+  }
+
+  // 3. 全量 500 关统一转码为微信真机 100% 兼容的 PNG（去底器物）/ JPG（画作），彻底告别 WebP！
   const packRanges = buildPackRanges(allLevels.length);
   const packsMeta = [];
   let bundledPackPayload = null;
@@ -183,53 +236,76 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
     const bundled = end <= BUNDLED_COUNT;
     const packId = `pack-${String(start).padStart(3, '0')}-${String(end).padStart(3, '0')}`;
     const packVersion = bundled ? '1.0.0' : catalogVersion;
-    const versionedLevels = [];
-    const zipEntries = [];
 
-    for (const lvl of slice) {
+    const processedItems = await mapWithConcurrency(slice, CONCURRENCY, async (lvl) => {
       const srcMain = path.join(PROJECT_ROOT, 'public', lvl.imageUrl.replace(/^\.?\//, ''));
       const srcThumb = path.join(PROJECT_ROOT, 'public', (lvl.thumbUrl || lvl.imageUrl).replace(/^\.?\//, ''));
-      const mainName = path.basename(srcMain);
-      const thumbName = path.basename(srcThumb);
+      const webMainRel = lvl.imageUrl.replace(/^\.?\//, '');
+      const webThumbRel = (lvl.thumbUrl || lvl.imageUrl).replace(/^\.?\//, '');
+
+      const isTransparent = Boolean(lvl.is25D);
+      const ext = isTransparent ? 'png' : 'jpg';
+      const baseStem = path.basename(srcMain, path.extname(srcMain));
+      const wxMainName = `${baseStem}.${ext}`;
+      const wxThumbName = `${baseStem}.thumb.${ext}`;
+
+      // 统一生成高清 CDN PNG/JPG（供单关按需与 ZIP 离线解压复用）
+      const [cdnMainBuf, cdnThumbBuf] = await Promise.all([
+        encodeWxImageBuffer(srcMain, {
+          maxDim: 768,
+          transparent: isTransparent,
+          quality: isTransparent ? 78 : 80,
+        }),
+        encodeWxImageBuffer(srcThumb, {
+          maxDim: 180,
+          transparent: isTransparent,
+          quality: isTransparent ? 70 : 74,
+        }),
+      ]);
+
+      await Promise.all([
+        fs.writeFile(path.join(cdnLevelsDir, wxMainName), cdnMainBuf),
+        fs.writeFile(path.join(cdnLevelsDir, wxThumbName), cdnThumbBuf),
+      ]);
 
       if (bundled) {
-        await sharp(srcMain)
-          .resize(640, 640, { fit: 'inside', withoutEnlargement: true })
-          .webp({ quality: 74, alphaQuality: 84 })
-          .toFile(path.join(miniBundledLevelsDir, mainName));
-        await sharp(srcThumb)
-          .resize(160, 160, { fit: 'inside', withoutEnlargement: true })
-          .webp({ quality: 68, alphaQuality: 80 })
-          .toFile(path.join(miniBundledLevelsDir, thumbName));
-      }
-
-      // 全量单文件同步至 cdn-dist（兼容按需单图降级与 Web 访问）
-      await fs.copyFile(srcMain, path.join(cdnLevelsDir, mainName));
-      await fs.copyFile(srcThumb, path.join(cdnLevelsDir, thumbName));
-
-      // 远程分包同时将主图与缩略图直接按本地缓存命名打入 ZIP（小程序 fs.unzip 一步解压即可 100% 离线玩）
-      if (!bundled) {
-        const stem = safeCacheStem(lvl.id, packVersion);
-        const [mainBuf, thumbBuf] = await Promise.all([
-          fs.readFile(srcMain),
-          fs.readFile(srcThumb),
+        // 小程序主包前 20 关做适度移动端压缩（<= 480px 主图 + <= 140px 缩略图），保证整个主包严格 < 2.00 MB
+        const [miniMainBuf, miniThumbBuf] = await Promise.all([
+          encodeWxImageBuffer(srcMain, {
+            maxDim: 480,
+            transparent: isTransparent,
+            quality: isTransparent ? 72 : 76,
+          }),
+          encodeWxImageBuffer(srcThumb, {
+            maxDim: 140,
+            transparent: isTransparent,
+            quality: isTransparent ? 65 : 70,
+          }),
         ]);
-        zipEntries.push({ name: `${stem}.webp`, data: mainBuf, compress: false });
-        zipEntries.push({ name: `${stem}.thumb.webp`, data: thumbBuf, compress: false });
+        await Promise.all([
+          fs.writeFile(path.join(miniBundledLevelsDir, wxMainName), miniMainBuf),
+          fs.writeFile(path.join(miniBundledLevelsDir, wxThumbName), miniThumbBuf),
+        ]);
       }
 
-      versionedLevels.push({
-        ...lvl,
-        imageUrl: bundled ? `assets/bundled/levels/${mainName}` : `assets/imported/levels/${mainName}`,
-        thumbUrl: bundled ? `assets/bundled/levels/${thumbName}` : `assets/imported/levels/${thumbName}`,
-        webImageUrl: `assets/imported/levels/${mainName}`,
-        webThumbUrl: `assets/imported/levels/${thumbName}`,
-        packId,
-        assetVersion: packVersion,
-        bundled,
-      });
-    }
+      const stem = safeCacheStem(lvl.id, packVersion);
+      return {
+        levelEntry: {
+          ...lvl,
+          imageUrl: bundled ? `assets/bundled/levels/${wxMainName}` : `assets/imported/levels/${wxMainName}`,
+          thumbUrl: bundled ? `assets/bundled/levels/${wxThumbName}` : `assets/imported/levels/${wxThumbName}`,
+          webImageUrl: webMainRel,
+          webThumbUrl: webThumbRel,
+          packId,
+          assetVersion: packVersion,
+          bundled,
+        },
+        zipMainEntry: bundled ? null : { name: `${stem}.${ext}`, data: cdnMainBuf, compress: false },
+        zipThumbEntry: bundled ? null : { name: `${stem}.thumb.${ext}`, data: cdnThumbBuf, compress: false },
+      };
+    });
 
+    const versionedLevels = processedItems.map((x) => x.levelEntry);
     const packCoreStr = JSON.stringify(versionedLevels);
     const sha256 = sha256Short(packCoreStr);
     const payload = {
@@ -254,6 +330,11 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
     let bundleSizeBytes;
 
     if (!bundled) {
+      const zipEntries = [];
+      for (const item of processedItems) {
+        if (item.zipMainEntry) zipEntries.push(item.zipMainEntry);
+        if (item.zipThumbEntry) zipEntries.push(item.zipThumbEntry);
+      }
       zipEntries.push({
         name: `${packId}.manifest.json`,
         data: Buffer.from(packJsonStr, 'utf8'),
@@ -281,7 +362,7 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
     });
   }
 
-  // 4. 生成动态版本索引 catalog.index.json（含分包 ZIP 摘要与跨版本 deltas）
+  // 4. 生成动态版本索引 catalog.index.json
   const remotePackIds = packsMeta.filter((p) => !p.bundled).map((p) => p.packId);
   const catalogIndex = {
     schemaVersion: 1,
@@ -313,11 +394,9 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
   };
   await fs.writeFile(path.join(publicCdnDir, 'catalog.index.json'), `${JSON.stringify(webIndex, null, 2)}\n`, 'utf8');
 
-  // 写入小程序内置 20 关基础包模块（miniprogram/data/bundled-pack.js）
-  const bundledModuleCode = `// 自动生成：内置前 ${BUNDLED_COUNT} 关离线基线分包（v1.0.0）\nmodule.exports = ${JSON.stringify(bundledPackPayload)};\n`;
+  const bundledModuleCode = `// 自动生成：内置前 ${BUNDLED_COUNT} 关离线基线分包（v1.0.0，全 PNG/JPG 零 WebP）\nmodule.exports = ${JSON.stringify(bundledPackPayload)};\n`;
   await fs.writeFile(path.join(miniDataDir, 'bundled-pack.js'), bundledModuleCode, 'utf8');
 
-  // 写入小程序默认 CDN 配置模块（miniprogram/data/cdn-config.js）
   const cdnCfgCode = `// 发布线上小程序时，请将 defaultCdnBaseUrl 替换为你的 HTTPS 业务 CDN 域名（并在微信公众平台配置 downloadFile / request 合法域名）\nmodule.exports = {\n  clientVersion: '1.0.0',\n  bundledCatalogVersion: '1.0.0',\n  defaultCdnBaseUrl: '${cdnBaseUrl}',\n  indexPath: 'catalog.index.json'\n};\n`;
   await fs.writeFile(path.join(miniDataDir, 'cdn-config.js'), cdnCfgCode, 'utf8');
 
@@ -344,7 +423,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
       const miniMb = (res.miniPackageBytes / (1024 * 1024)).toFixed(2);
       const zipMb = (res.totalZipBytes / (1024 * 1024)).toFixed(2);
       const cdnMb = (res.cdnDistBytes / (1024 * 1024)).toFixed(2);
-      console.log(`[wx:build] 构建完成！版本 v${res.catalogVersion}`);
+      console.log(`[wx:build] 构建完成！版本 v${res.catalogVersion}（全量 PNG/JPG 微信真机兼容模式，零 WebP）`);
       console.log(`  - 小程序内置主包：前 ${res.bundledCount} 关 + 开机画 + 4 套意外场景 + 核心包 = ${miniMb} MB (微信主包上限 2.00 MB)`);
       console.log(`  - CDN 按需 ZIP 增量分包 (${res.zipPackCount} 个压缩包，每包 20 关含主图+缩略图)：${zipMb} MB -> cdn-dist/bundles/`);
       console.log(`  - CDN 全量发布目录总计：${cdnMb} MB -> cdn-dist/`);

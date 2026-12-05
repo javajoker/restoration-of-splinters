@@ -6,29 +6,29 @@ const audio = require('../../utils/audio');
 const ACCIDENT_SCENARIOS = [
   {
     id: 'cat-push',
-    bgPath: '/assets/accidents/bg-study-cabinet.webp',
-    actorPath: '/assets/accidents/mischievous-cat.webp',
+    bgPath: '/assets/accidents/bg-study-cabinet.jpg',
+    actorPath: '/assets/accidents/mischievous-cat.png',
     caption: '坏猫悄悄跳上多宝格，一爪把馆藏珍宝推下了案台！',
     shelfRatioY: 0.6,
   },
   {
     id: 'dog-chase',
-    bgPath: '/assets/accidents/bg-living-console.webp',
-    actorPath: '/assets/accidents/dog-chase.webp',
+    bgPath: '/assets/accidents/bg-living-console.jpg',
+    actorPath: '/assets/accidents/dog-chase.png',
     caption: '顽皮小柴犬追逐打闹冲过玄关，撞翻了案头器物！',
     shelfRatioY: 0.62,
   },
   {
     id: 'toddler-poke',
-    bgPath: '/assets/accidents/bg-nursery-shelf.webp',
-    actorPath: '/assets/accidents/curious-toddler.webp',
+    bgPath: '/assets/accidents/bg-nursery-shelf.jpg',
+    actorPath: '/assets/accidents/curious-toddler.png',
     caption: '好奇的小宝宝踮脚攀高轻戳一下，器物应声跌落！',
     shelfRatioY: 0.6,
   },
   {
     id: 'tom-jerry-chase',
-    bgPath: '/assets/accidents/bg-kitchen-dresser.webp',
-    actorPath: '/assets/accidents/mouse-dash.webp',
+    bgPath: '/assets/accidents/bg-kitchen-dresser.jpg',
+    actorPath: '/assets/accidents/mouse-dash.png',
     caption: '猫鼠大作战一路狂飙掀翻柜面，珍宝飞落地面！',
     shelfRatioY: 0.61,
   },
@@ -277,11 +277,11 @@ Page({
             try {
               const b64 = fs.readFileSync(target, 'base64');
               if (b64) {
-                const mime = target.endsWith('.png')
-                  ? 'image/png'
-                  : target.endsWith('.jpg') || target.endsWith('.jpeg')
-                  ? 'image/jpeg'
-                  : 'image/webp';
+                const lowerTarget = target.toLowerCase();
+                const mime =
+                  lowerTarget.endsWith('.jpg') || lowerTarget.endsWith('.jpeg')
+                    ? 'image/jpeg'
+                    : 'image/png';
                 tryLoadSrc(`data:${mime};base64,${b64}`, () =>
                   reject(new Error(`图片解码失败: ${src}`))
                 );

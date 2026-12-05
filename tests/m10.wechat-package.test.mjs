@@ -6,8 +6,19 @@ import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
 
-describe('M10: WeChat Mini-Program Core Bundle, 20-Bundled Baseline, Splash Art & 20-Level ZIP Pack Integration', () => {
-  it('loads CJS core-bundle.js, syncs 20 -> 500 levels incrementally across 24 ZIP packs with 0-byte re-sync, and keeps main package < 2MB', () => {
+function findFilesByExt(dir, ext) {
+  const found = [];
+  if (!fs.existsSync(dir)) return found;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...findFilesByExt(full, ext));
+    else if (entry.name.toLowerCase().endsWith(ext)) found.push(full);
+  }
+  return found;
+}
+
+describe('M10: WeChat Mini-Program Core Bundle, 20-Bundled Baseline, Splash Art & Zero-WebP PNG/JPG ZIP Integration', () => {
+  it('loads CJS core-bundle.js, uses zero WebP in miniprogram & CDN ZIPs, syncs 20 -> 500 levels with 0-byte re-sync, and keeps main package < 2MB', () => {
     const root = process.cwd();
     const coreBundle = require(path.join(root, 'miniprogram/lib/core-bundle.js'));
     const bundledPack = require(path.join(root, 'miniprogram/data/bundled-pack.js'));
@@ -15,13 +26,20 @@ describe('M10: WeChat Mini-Program Core Bundle, 20-Bundled Baseline, Splash Art 
     expect(bundledPack.packId).toBe('pack-001-020');
     expect(bundledPack.levels).toHaveLength(20);
     expect(bundledPack.levels[0].bundled).toBe(true);
-    expect(bundledPack.levels[0].imageUrl.startsWith('assets/bundled/levels/')).toBe(true);
+    expect(bundledPack.levels[0].imageUrl).toMatch(/^assets\/bundled\/levels\/.+\.(png|jpg)$/);
+    expect(bundledPack.levels[0].thumbUrl).toMatch(/^assets\/bundled\/levels\/.+\.thumb\.(png|jpg)$/);
 
-    // 验证开机手绘画面已正确打包（零 SVG）
+    // 验证开机手绘画面已正确打包（小程序为 JPG，Web 为 WebP，均零 SVG）
     expect(fs.existsSync(path.join(root, 'public/assets/ui/splash-bg.webp'))).toBe(true);
-    expect(fs.existsSync(path.join(root, 'miniprogram/assets/ui/splash-bg.webp'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'miniprogram/assets/ui/splash-bg.jpg'))).toBe(true);
 
-    // 验证 project.config.json 显式包含 assets/ 且关闭无依赖文件过滤，防止真机调试/上传丢弃动态引用的图片资源
+    // 严格校验 miniprogram/ 与 cdn-dist/ 中均无任何 .webp 文件（避免微信真机打包忽略或离线解码兼容问题）
+    expect(findFilesByExt(path.join(root, 'miniprogram'), '.webp')).toEqual([]);
+    if (fs.existsSync(path.join(root, 'cdn-dist'))) {
+      expect(findFilesByExt(path.join(root, 'cdn-dist'), '.webp')).toEqual([]);
+    }
+
+    // 验证 project.config.json 显式包含 assets/ 且关闭无依赖文件过滤
     const wxCfg = JSON.parse(fs.readFileSync(path.join(root, 'miniprogram/project.config.json'), 'utf8'));
     expect(wxCfg.setting.ignoreUploadUnusedFiles).toBe(false);
     expect(wxCfg.setting.ignoreDevUnusedFiles).toBe(false);
@@ -53,12 +71,13 @@ describe('M10: WeChat Mini-Program Core Bundle, 20-Bundled Baseline, Splash Art 
       expect(rp.bundleSizeBytes).toBeGreaterThan(10000);
     }
 
-    // 验证本地生成的 ZIP 压缩包结构完整（同时包含主图与 thumb 缩略图，可真正离线解压游玩）
+    // 验证本地生成的 ZIP 压缩包结构完整、零 .webp 且同时含主图与 thumb 缩略图
     const sampleZipPath = path.join(root, 'cdn-dist', remotePacks[0].bundleUrl);
     if (fs.existsSync(sampleZipPath)) {
       const listing = execFileSync('unzip', ['-Z1', sampleZipPath], { encoding: 'utf8' });
-      expect(listing).toContain('museum-021__v1.1.0.webp');
-      expect(listing).toContain('museum-021__v1.1.0.thumb.webp');
+      expect(listing).not.toContain('.webp');
+      expect(listing).toMatch(/museum-021__v1\.1\.0\.(png|jpg)/);
+      expect(listing).toMatch(/museum-021__v1\.1\.0\.thumb\.(png|jpg)/);
       expect(listing).toContain('pack-021-040.manifest.json');
       execFileSync('unzip', ['-t', '-q', sampleZipPath]);
     }
@@ -88,13 +107,14 @@ describe('M10: WeChat Mini-Program Core Bundle, 20-Bundled Baseline, Splash Art 
     expect(applied.allLevels).toHaveLength(500);
     expect(applied.allLevels[0].order).toBe(1);
     expect(applied.allLevels[499].order).toBe(500);
+    expect(applied.allLevels.every((l) => !l.imageUrl.endsWith('.webp') && !l.thumbUrl.endsWith('.webp'))).toBe(true);
 
     // 二次同步应完全跳过（0 字节）
     const secondPlan = coreBundle.computeIncrementalSyncPlan(applied.nextState, remoteIndex);
     expect(secondPlan.upToDate).toBe(true);
     expect(secondPlan.totalDownloadBytes).toBe(0);
 
-    // 验证所有案台预设包含合法的 CSS 颜色字符串（避免 CanvasGradient addColorStop 报非法颜色）
+    // 验证所有案台预设包含合法的 CSS 颜色字符串
     for (const preset of coreBundle.TABLE_PRESET_LIST) {
       expect(preset.baseColor).toMatch(/^#[0-9a-fA-F]{6}$/);
       expect(preset.vignetteColor).toMatch(/^#[0-9a-fA-F]{6}$/);
