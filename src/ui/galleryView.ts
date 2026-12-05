@@ -56,6 +56,8 @@ export class GalleryView {
   private lastPinchDist = 0;
   private lastTapTime = 0;
   private movedDuringPointer = false;
+  private readonly lockedDialog: HTMLDialogElement;
+  private pendingLockedAction: (() => void) | null = null;
 
   constructor(cb: GalleryCallbacks) {
     this.cb = cb;
@@ -86,12 +88,17 @@ export class GalleryView {
     this.inspectorEl.innerHTML = `
       <div class="inspector-top">
         <button type="button" class="icon-btn" data-ins-back aria-label="返回珍宝阁">←</button>
+        <div class="inspector-zoom-controls" role="group" aria-label="缩放控制">
+          <button type="button" class="active" data-zoom-preset="1">100%</button>
+          <button type="button" data-zoom-preset="2">200%</button>
+          <button type="button" data-zoom-preset="3">300%</button>
+        </div>
         <div class="state-toggle" role="group" aria-label="修复状态切换">
           <button type="button" class="active" data-state="flawless">无瑕原貌</button>
           <button type="button" data-state="kintsugi">金缮裂纹</button>
         </div>
       </div>
-      <div class="zoom-indicator" data-zoom-badge>100%</div>
+      <button type="button" class="zoom-indicator" data-zoom-badge title="点击复位 100%">100%</button>
       <div class="inspector-viewport" data-ins-viewport>
         <div class="inspector-canvas-stack" data-ins-stack>
           <img class="inspector-base-img" data-ins-img alt="藏品原貌" />
@@ -108,6 +115,31 @@ export class GalleryView {
         <div style="display:flex;gap:8px;margin-top:10px;" data-ins-actions></div>
       </div>
     `;
+
+    this.lockedDialog = document.createElement('dialog');
+    this.lockedDialog.className = 'app-dialog';
+    this.lockedDialog.innerHTML = `
+      <div class="dialog-header">
+        <h2 class="dialog-title">尚未修复此珍藏</h2>
+        <button type="button" class="icon-btn" data-lock-close aria-label="关闭">✕</button>
+      </div>
+      <div class="dialog-body">
+        <p class="dialog-hint" data-lock-msg style="font-size:13px;line-height:1.7;color:var(--text-main);"></p>
+        <div style="display:flex;gap:10px;margin-top:8px;">
+          <button type="button" class="btn" style="flex:1;" data-lock-cancel>暂不</button>
+          <button type="button" class="btn btn-gold" style="flex:1.4;" data-lock-go>前往修复 →</button>
+        </div>
+      </div>
+    `;
+    this.listEl.appendChild(this.lockedDialog);
+    this.lockedDialog.querySelector('[data-lock-close]')!.addEventListener('click', () => this.lockedDialog.close());
+    this.lockedDialog.querySelector('[data-lock-cancel]')!.addEventListener('click', () => this.lockedDialog.close());
+    this.lockedDialog.querySelector('[data-lock-go]')!.addEventListener('click', () => {
+      const fn = this.pendingLockedAction;
+      this.pendingLockedAction = null;
+      this.lockedDialog.close();
+      fn?.();
+    });
 
     this.bindListEvents();
     this.bindInspectorEvents();
@@ -137,7 +169,16 @@ export class GalleryView {
 
     const applyTransform = () => {
       stack.style.transform = `translate3d(${this.panX}px, ${this.panY}px, 0) scale(${this.scale})`;
-      zoomBadge.textContent = `${Math.round(this.scale * 100)}%`;
+      const pct = Math.round(this.scale * 100);
+      const isZoomed = this.scale > 1.05;
+      zoomBadge.textContent = isZoomed ? `${pct}% · 复位` : `${pct}%`;
+      this.inspectorEl.classList.toggle('zoom-fullscreen', isZoomed);
+      this.inspectorEl.querySelectorAll<HTMLButtonElement>('[data-zoom-preset]').forEach((b) => {
+        const preset = Number(b.dataset.zoomPreset || 1);
+        const match =
+          preset === 1 ? this.scale <= 1.05 : preset === 2 ? this.scale > 1.05 && this.scale <= 2.3 : this.scale > 2.3;
+        b.classList.toggle('active', match);
+      });
     };
 
     const resetTransform = () => {
@@ -148,7 +189,29 @@ export class GalleryView {
     };
 
     this.inspectorEl.querySelector('[data-ins-back]')!.addEventListener('click', () => {
+      if (this.scale > 1.05) {
+        resetTransform();
+        return;
+      }
       this.closeInspector();
+    });
+
+    zoomBadge.addEventListener('click', () => {
+      if (this.scale > 1.05) {
+        resetTransform();
+      }
+    });
+
+    this.inspectorEl.querySelectorAll<HTMLButtonElement>('[data-zoom-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetScale = Number(btn.dataset.zoomPreset || 1);
+        this.scale = Math.max(1, Math.min(3, targetScale));
+        if (this.scale <= 1.05) {
+          this.panX = 0;
+          this.panY = 0;
+        }
+        applyTransform();
+      });
     });
 
     this.inspectorEl.querySelectorAll<HTMLButtonElement>('[data-state]').forEach((btn) => {
@@ -305,7 +368,10 @@ export class GalleryView {
               ugcWork: work,
             });
           } else {
-            this.cb.onReplayUgc(work);
+            this.openLockedPrompt(
+              `私家印记《${work.name}》尚未修复完成，暂无法查看高清细节。请先前往修复台完成拼合复原！`,
+              () => this.cb.onReplayUgc(work)
+            );
           }
         });
         grid.appendChild(card);
@@ -365,7 +431,10 @@ export class GalleryView {
             level,
           });
         } else {
-          this.cb.onReplayLevel(level);
+          this.openLockedPrompt(
+            `No.${String(level.order).padStart(3, '0')} 藏品尚未通关修复，暂无法查看高清细节与馆藏赏析。请先前往修复台完成拼合复原！`,
+            () => this.cb.onReplayLevel(level)
+          );
         }
       });
       frag.appendChild(card);
@@ -386,13 +455,21 @@ export class GalleryView {
     grid.appendChild(frag);
   }
 
+  private openLockedPrompt(message: string, onConfirm: () => void): void {
+    this.pendingLockedAction = onConfirm;
+    this.lockedDialog.querySelector('[data-lock-msg]')!.textContent = message;
+    if (!this.lockedDialog.open) {
+      this.lockedDialog.showModal();
+    }
+  }
+
   async openInspector(target: InspectorTarget): Promise<void> {
     this.currentTarget = target;
     this.showKintsugi = false;
     this.scale = 1;
     this.panX = 0;
     this.panY = 0;
-    this.inspectorEl.classList.remove('ui-clean');
+    this.inspectorEl.classList.remove('ui-clean', 'zoom-fullscreen');
 
     const imgEl = this.inspectorEl.querySelector<HTMLImageElement>('[data-ins-img]')!;
     const crackCanvas = this.inspectorEl.querySelector<HTMLCanvasElement>('[data-ins-cracks]')!;
@@ -483,6 +560,6 @@ export class GalleryView {
   }
 
   closeInspector(): void {
-    this.inspectorEl.classList.remove('active');
+    this.inspectorEl.classList.remove('active', 'zoom-fullscreen', 'ui-clean');
   }
 }

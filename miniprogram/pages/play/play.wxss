@@ -1,29 +1,23 @@
 .play-root {
-  position: relative;
+  display: flex;
+  flex-direction: column;
   width: 100vw;
   height: 100vh;
   overflow: hidden;
   background: #14110f;
 }
 
-.game-canvas {
-  width: 100vw;
-  height: 100vh;
-  display: block;
-}
-
 .hud-top {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
+  flex-shrink: 0;
   padding-left: 20rpx;
   padding-right: 196rpx;
+  padding-bottom: 14rpx;
+  background: #1a1511;
+  border-bottom: 1rpx solid rgba(212, 175, 55, 0.28);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  z-index: 20;
-  pointer-events: none;
+  gap: 12rpx;
 }
 
 .hud-left,
@@ -31,15 +25,16 @@
   display: flex;
   align-items: center;
   gap: 12rpx;
-  pointer-events: auto;
+  min-width: 0;
 }
 
 .back-btn {
-  width: 64rpx;
-  height: 64rpx;
+  width: 62rpx;
+  height: 62rpx;
+  flex-shrink: 0;
   border-radius: 50%;
-  background: rgba(20, 16, 13, 0.78);
-  border: 1rpx solid rgba(212, 175, 55, 0.36);
+  background: rgba(243, 236, 225, 0.08);
+  border: 1rpx solid rgba(212, 175, 55, 0.38);
   color: #f3ece1;
   font-size: 32rpx;
   display: flex;
@@ -48,24 +43,26 @@
 }
 
 .title-block {
-  background: rgba(20, 16, 13, 0.74);
-  border: 1rpx solid rgba(212, 175, 55, 0.25);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1rpx solid rgba(212, 175, 55, 0.26);
   border-radius: 999rpx;
-  padding: 8rpx 20rpx;
+  padding: 8rpx 18rpx;
   display: flex;
   align-items: center;
-  gap: 10rpx;
-  max-width: 300rpx;
+  gap: 8rpx;
+  max-width: 280rpx;
+  min-width: 0;
 }
 
 .level-code {
   font-size: 20rpx;
   color: #e6c565;
   font-weight: 600;
+  flex-shrink: 0;
 }
 
 .level-title {
-  font-size: 23rpx;
+  font-size: 22rpx;
   color: #f5efe4;
   white-space: nowrap;
   overflow: hidden;
@@ -73,64 +70,81 @@
 }
 
 .progress-chip {
-  background: rgba(20, 16, 13, 0.78);
-  border: 1rpx solid rgba(212, 175, 55, 0.34);
+  background: rgba(212, 175, 55, 0.14);
+  border: 1rpx solid rgba(212, 175, 55, 0.38);
   border-radius: 999rpx;
-  padding: 10rpx 18rpx;
+  padding: 8rpx 16rpx;
   font-size: 21rpx;
-  color: #f1d37a;
+  color: #f3d67d;
+  white-space: nowrap;
 }
 
-.intro-hud {
+.canvas-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: #14110f;
+}
+
+.game-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.canvas-parked {
   position: fixed;
-  left: 24rpx;
-  right: 24rpx;
-  bottom: 72rpx;
+  left: -200vw;
+  top: 0;
+}
+
+.bottom-dock {
+  flex-shrink: 0;
+  padding: 16rpx 22rpx 18rpx;
+  background: #191410;
+  border-top: 1rpx solid rgba(212, 175, 55, 0.3);
+}
+
+.intro-dock {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16rpx;
-  z-index: 25;
 }
 
-.intro-caption {
+.intro-caption-text {
   flex: 1;
-  background: rgba(18, 14, 11, 0.78);
-  border: 1rpx solid rgba(212, 175, 55, 0.32);
-  border-radius: 18rpx;
-  padding: 14rpx 20rpx;
   font-size: 23rpx;
-  color: #f5efe4;
+  line-height: 1.45;
+  color: #efe6d8;
 }
 
 .skip-pill {
-  background: rgba(212, 175, 55, 0.9);
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #e5c35e, #bf912c);
   color: #19130c;
-  font-size: 23rpx;
-  font-weight: 600;
-  padding: 16rpx 26rpx;
+  font-size: 24rpx;
+  font-weight: 700;
+  padding: 16rpx 28rpx;
   border-radius: 999rpx;
   white-space: nowrap;
 }
 
-.hud-bottom {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: 16rpx 24rpx;
+.tool-dock {
   display: flex;
+  align-items: stretch;
   gap: 14rpx;
-  background: linear-gradient(180deg, rgba(20, 16, 13, 0) 0%, rgba(20, 16, 13, 0.88) 45%);
-  z-index: 20;
 }
 
 .tool-btn {
   flex: 1;
-  padding: 14rpx 12rpx;
-  border-radius: 20rpx;
-  background: rgba(28, 24, 20, 0.88);
-  border: 1rpx solid rgba(212, 175, 55, 0.28);
+  min-height: 92rpx;
+  padding: 12rpx 10rpx;
+  border-radius: 18rpx;
+  background: #27211b;
+  border: 1rpx solid rgba(212, 175, 55, 0.36);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -139,34 +153,46 @@
 }
 
 .tool-btn.gold {
-  background: linear-gradient(135deg, rgba(212, 175, 55, 0.28), rgba(164, 122, 36, 0.22));
-  border-color: rgba(212, 175, 55, 0.65);
+  background: linear-gradient(135deg, #52401b 0%, #3a2b12 100%);
+  border: 1rpx solid #e3c15d;
 }
 
 .tool-btn.disabled {
-  opacity: 0.46;
+  opacity: 0.45;
 }
 
 .tool-main {
-  font-size: 24rpx;
+  font-size: 25rpx;
   font-weight: 600;
-  color: #f6efe2;
+  color: #faf3e6;
+}
+
+.tool-btn.gold .tool-main {
+  color: #ffe28a;
 }
 
 .tool-sub {
   font-size: 19rpx;
-  color: #b4a998;
+  color: #beb29f;
 }
 
-.loading-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(16, 13, 10, 0.92);
+.loading-dock-tip {
+  height: 88rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40rpx;
-  z-index: 50;
+  font-size: 23rpx;
+  color: #a89e8f;
+}
+
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: #14100d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 36rpx;
 }
 
 .loading-card {
@@ -270,14 +296,11 @@
   font-size: 25rpx;
 }
 
-.complete-sheet {
-  position: fixed;
-  left: 20rpx;
-  right: 20rpx;
-  bottom: 18rpx;
-  padding: 28rpx 28rpx 26rpx;
-  background: rgba(24, 20, 16, 0.94);
-  z-index: 35;
+.complete-dock {
+  flex-shrink: 0;
+  padding: 24rpx 28rpx 24rpx;
+  background: #1b1612;
+  border-top: 1rpx solid rgba(212, 175, 55, 0.42);
 }
 
 .complete-head {
@@ -285,6 +308,11 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16rpx;
+}
+
+.complete-title-col {
+  flex: 1;
+  min-width: 0;
 }
 
 .complete-badge {
@@ -304,6 +332,7 @@
 
 .complete-stats {
   text-align: right;
+  flex-shrink: 0;
 }
 
 .complete-stars {
@@ -327,8 +356,8 @@
 }
 
 .complete-desc-scroll {
-  margin-top: 14rpx;
-  max-height: 170rpx;
+  margin-top: 12rpx;
+  max-height: 160rpx;
 }
 
 .complete-desc {
@@ -338,7 +367,7 @@
 }
 
 .complete-actions {
-  margin-top: 22rpx;
+  margin-top: 20rpx;
   display: flex;
   gap: 14rpx;
 }

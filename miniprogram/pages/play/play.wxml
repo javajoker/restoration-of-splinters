@@ -1,16 +1,5 @@
 <view class="play-root">
-  <!-- 全屏原生 2D 画布 -->
-  <canvas
-    type="2d"
-    id="gameCanvas"
-    class="game-canvas"
-    bindtouchstart="onCanvasTouchStart"
-    bindtouchmove="onCanvasTouchMove"
-    bindtouchend="onCanvasTouchEnd"
-    bindtouchcancel="onCanvasTouchEnd"
-  ></canvas>
-
-  <!-- 顶部 HUD -->
+  <!-- 顶部常驻导航 HUD（位于画布上方独立区域，绝不被原生 Canvas 遮挡） -->
   <view class="hud-top" style="padding-top: {{statusBarHeight + 6}}px;">
     <view class="hud-left">
       <view class="back-btn" bindtap="onBack">←</view>
@@ -24,71 +13,93 @@
     </view>
   </view>
 
-  <!-- 意外动画提示与跳过按钮 -->
-  <view class="intro-hud" wx:if="{{phase === 'intro'}}">
-    <view class="intro-caption">{{accidentCaption}}</view>
-    <view class="skip-pill" bindtap="onSkipIntro">轻点跳过动画 →</view>
-  </view>
+  <!-- 中间独立画布工作区（flex: 1，与顶部/底部按钮完全错开） -->
+  <view class="canvas-stage" id="canvasHost">
+    <canvas
+      type="2d"
+      id="gameCanvas"
+      class="game-canvas {{loading ? 'canvas-parked' : ''}}"
+      style="{{canvasStyle}}"
+      bindtouchstart="onCanvasTouchStart"
+      bindtouchmove="onCanvasTouchMove"
+      bindtouchend="onCanvasTouchEnd"
+      bindtouchcancel="onCanvasTouchEnd"
+    ></canvas>
 
-  <!-- 底部操作栏（拼合阶段） -->
-  <view
-    class="hud-bottom"
-    wx:if="{{phase === 'playing' || phase === 'scattering'}}"
-    style="padding-bottom: {{safeBottom + 16}}px;"
-  >
-    <view class="tool-btn {{tidyCd > 0 ? 'disabled' : ''}}" bindtap="onTidy">
-      <text class="tool-main">{{tidyCd > 0 ? '重整 (' + tidyCd + 's)' : '重整桌面'}}</text>
-      <text class="tool-sub">散开底层碎片</text>
-    </view>
+    <!-- 关卡资源加载进度条（加载期间 Canvas 移出视口，保证进度条 100% 可见） -->
+    <view class="loading-overlay" wx:if="{{loading}}">
+      <view class="loading-card glass-panel">
+        <view class="load-head">
+          <text class="load-code">No.{{orderText}} · {{pieceCount}} 片</text>
+          <text class="tag-pill tag-{{loadSourceTag}}">{{loadSourceLabel}}</text>
+        </view>
+        <text class="load-title">{{levelTitle}}</text>
+        <text class="load-sub">{{levelSubtitle}}</text>
 
-    <view class="tool-btn gold {{hintCd > 0 ? 'disabled' : ''}}" bindtap="onHint">
-      <text class="tool-main">{{hintCd > 0 ? '冷却 ' + hintCd + 's' : '✦ 金石观微'}}</text>
-      <text class="tool-sub">高亮相邻断口</text>
-    </view>
+        <view class="load-progress-head">
+          <text class="load-status">{{loadStatusText}}</text>
+          <text class="load-pct">{{loadPercent}}%</text>
+        </view>
+        <view class="load-track">
+          <view class="load-fill" style="width: {{loadPercent}}%;"></view>
+        </view>
+        <text class="load-meta" wx:if="{{loadMetaText}}">{{loadMetaText}}</text>
 
-    <view class="tool-btn" bindtap="onRestart">
-      <text class="tool-main">重新碎裂</text>
-      <text class="tool-sub">重玩本关</text>
-    </view>
-  </view>
-
-  <!-- 关卡资源加载进度条遮罩（CDN 下载 0%~100% 实时进度） -->
-  <view class="loading-overlay" wx:if="{{loading}}">
-    <view class="loading-card glass-panel">
-      <view class="load-head">
-        <text class="load-code">No.{{orderText}} · {{pieceCount}} 片</text>
-        <text class="tag-pill tag-{{loadSourceTag}}">{{loadSourceLabel}}</text>
-      </view>
-      <text class="load-title">{{levelTitle}}</text>
-      <text class="load-sub">{{levelSubtitle}}</text>
-
-      <view class="load-progress-head">
-        <text class="load-status">{{loadStatusText}}</text>
-        <text class="load-pct">{{loadPercent}}%</text>
-      </view>
-      <view class="load-track">
-        <view class="load-fill" style="width: {{loadPercent}}%;"></view>
-      </view>
-      <text class="load-meta" wx:if="{{loadMetaText}}">{{loadMetaText}}</text>
-
-      <view class="load-error-box" wx:if="{{loadError}}">
-        <text class="load-error-text">{{loadError}}</text>
-        <view class="load-error-actions">
-          <button class="btn-gold retry-load-btn" bindtap="onRetryLoad">重新下载</button>
-          <button class="btn-ghost back-load-btn" bindtap="onBack">返回馆藏</button>
+        <view class="load-error-box" wx:if="{{loadError}}">
+          <text class="load-error-text">{{loadError}}</text>
+          <view class="load-error-actions">
+            <button class="btn-gold retry-load-btn" bindtap="onRetryLoad">重新下载</button>
+            <button class="btn-ghost back-load-btn" bindtap="onBack">返回馆藏</button>
+          </view>
         </view>
       </view>
     </view>
   </view>
 
-  <!-- 通关完好藏品交代面板（无裂纹原貌 + 藏品介绍） -->
+  <!-- 底部独立控制栏（位于画布下方，100% 常驻可见且可点击） -->
   <view
-    class="complete-sheet glass-panel"
+    class="bottom-dock"
+    wx:if="{{phase !== 'completed'}}"
+    style="padding-bottom: {{safeBottom + 14}}px;"
+  >
+    <!-- 意外剧情阶段：字幕 + 跳过动画按钮 -->
+    <view class="intro-dock" wx:if="{{phase === 'intro'}}">
+      <text class="intro-caption-text">{{accidentCaption}}</text>
+      <view class="skip-pill" bindtap="onSkipIntro">跳过动画 →</view>
+    </view>
+
+    <!-- 碎裂与拼合修复阶段：重整桌面 / 金石观微 / 重新碎裂 -->
+    <view class="tool-dock" wx:elif="{{phase === 'playing' || phase === 'scattering'}}">
+      <view class="tool-btn {{tidyCd > 0 ? 'disabled' : ''}}" bindtap="onTidy">
+        <text class="tool-main">{{tidyCd > 0 ? '重整 (' + tidyCd + 's)' : '重整桌面'}}</text>
+        <text class="tool-sub">散开底层碎片</text>
+      </view>
+
+      <view class="tool-btn gold {{hintCd > 0 ? 'disabled' : ''}}" bindtap="onHint">
+        <text class="tool-main">{{hintCd > 0 ? '冷却 ' + hintCd + 's' : '✦ 金石观微'}}</text>
+        <text class="tool-sub">高亮相邻断口</text>
+      </view>
+
+      <view class="tool-btn" bindtap="onRestart">
+        <text class="tool-main">重新碎裂</text>
+        <text class="tool-sub">重玩本关</text>
+      </view>
+    </view>
+
+    <!-- 加载中占位提示 -->
+    <view class="loading-dock-tip" wx:else>
+      <text>正在准备文物碎片与修复案台…</text>
+    </view>
+  </view>
+
+  <!-- 通关完好藏品交代面板（位于画布下方独立流式区域，绝不遮挡上方无裂纹完整藏品） -->
+  <view
+    class="complete-dock"
     wx:if="{{phase === 'completed'}}"
-    style="padding-bottom: {{safeBottom + 24}}px;"
+    style="padding-bottom: {{safeBottom + 18}}px;"
   >
     <view class="complete-head">
-      <view>
+      <view class="complete-title-col">
         <text class="complete-badge">✦ 修复圆满 · 完好如初</text>
         <text class="complete-title">{{levelTitle}}</text>
       </view>

@@ -19,6 +19,7 @@ Page({
     activeImageSrc: '',
     zoomPct: 100,
     zoomScale: 1,
+    isZoomFullscreen: false,
   },
 
   _allDecorated: [],
@@ -32,6 +33,12 @@ Page({
       safeBottom: app.globalData.safeBottom || 0,
     });
     this.reloadList(query && query.focus ? decodeURIComponent(query.focus) : '');
+  },
+
+  onShow() {
+    if (this._allDecorated.length > 0) {
+      this.reloadList('');
+    }
   },
 
   reloadList(focusId = '') {
@@ -73,7 +80,7 @@ Page({
 
     if (focusId) {
       const target = decorated.find((d) => d.id === focusId);
-      if (target) this.openItemDetail(target);
+      if (target && target.unlocked) this.openItemDetail(target);
     }
   },
 
@@ -83,6 +90,9 @@ Page({
     const filtered = this._allDecorated.filter((item) => {
       if (this.data.onlyCleared && !item.unlocked) return false;
       if (!kw) return true;
+      if (!item.unlocked) {
+        return `${item.order} ${item.orderText}`.includes(kw);
+      }
       return `${item.order} ${item.title} ${item.subtitle || ''} ${item.description}`.toLowerCase().includes(kw);
     });
 
@@ -110,7 +120,28 @@ Page({
     audio.playClick();
     const id = e.currentTarget.dataset.id;
     const item = this._allDecorated.find((d) => d.id === id);
-    if (item) this.openItemDetail(item);
+    if (!item) return;
+
+    // 未通关修复的藏品不可查看细节，明确提示先前往修复
+    if (!item.unlocked) {
+      wx.showModal({
+        title: '尚未修复此珍藏',
+        content: `No.${item.orderText} 藏品尚未通关修复，暂无法查看高清细节与馆藏赏析。请先前往修复台完成拼合复原！`,
+        confirmText: '前往修复',
+        cancelText: '暂不',
+        confirmColor: '#c99b2e',
+        success(res) {
+          if (res.confirm) {
+            wx.navigateTo({
+              url: `/pages/play/play?id=${encodeURIComponent(item.id)}`,
+            });
+          }
+        },
+      });
+      return;
+    }
+
+    this.openItemDetail(item);
   },
 
   async openItemDetail(item) {
@@ -119,6 +150,7 @@ Page({
       activeImageSrc: item.thumb,
       zoomPct: 100,
       zoomScale: 1,
+      isZoomFullscreen: false,
     });
     try {
       const res = await catalogManager.ensureLevelImage(item);
@@ -131,15 +163,79 @@ Page({
   },
 
   onZoomChange(e) {
-    const pct = Number(e.detail.value || 100);
+    const pct = Math.max(100, Math.min(300, Number(e.detail.value || 100)));
+    const scale = Number((pct / 100).toFixed(2));
     this.setData({
       zoomPct: pct,
-      zoomScale: Number((pct / 100).toFixed(2)),
+      zoomScale: scale,
+      isZoomFullscreen: pct > 105,
     });
   },
 
+  onQuickZoom(e) {
+    audio.playClick();
+    const pct = Number(e.currentTarget.dataset.pct || 100);
+    const scale = Number((pct / 100).toFixed(2));
+    this.setData({
+      zoomPct: pct,
+      zoomScale: scale,
+      isZoomFullscreen: pct > 105,
+    });
+  },
+
+  onEnterFullscreenZoom() {
+    audio.playClick();
+    this.setData({
+      zoomPct: 200,
+      zoomScale: 2,
+      isZoomFullscreen: true,
+    });
+  },
+
+  onResetZoom() {
+    audio.playClick();
+    this.setData({
+      zoomPct: 100,
+      zoomScale: 1,
+      isZoomFullscreen: false,
+    });
+  },
+
+  onPinchScale(e) {
+    const rawScale = Number(e.detail && e.detail.scale ? e.detail.scale : 1);
+    const clamped = Math.max(1, Math.min(3, rawScale));
+    const pct = Math.round(clamped * 100);
+    const isZoomFs = pct > 105;
+    if (Math.abs(pct - this.data.zoomPct) >= 4 || isZoomFs !== this.data.isZoomFullscreen) {
+      this.setData({
+        zoomPct: pct,
+        isZoomFullscreen: isZoomFs,
+      });
+    }
+  },
+
+  onToggleImmersive() {
+    if (this.data.isZoomFullscreen) {
+      // 全屏缩放时轻点恢复信息卡或复位
+      this.setData({
+        zoomPct: 100,
+        zoomScale: 1,
+        isZoomFullscreen: false,
+      });
+    } else {
+      this.setData({
+        isZoomFullscreen: true,
+      });
+    }
+  },
+
   onCloseDetail() {
-    this.setData({ activeItem: null });
+    this.setData({
+      activeItem: null,
+      zoomPct: 100,
+      zoomScale: 1,
+      isZoomFullscreen: false,
+    });
   },
 
   onPlayActive() {
@@ -148,8 +244,6 @@ Page({
     audio.playClick();
     wx.navigateTo({ url: `/pages/play/play?id=${encodeURIComponent(id)}` });
   },
-
-  noop() {},
 
   onBack() {
     audio.playClick();

@@ -13,7 +13,7 @@
     </view>
     <input
       class="search-input"
-      placeholder="检索藏品名称 / 朝代…"
+      placeholder="检索已修复藏品名称 / 朝代…"
       placeholder-style="color: #7c7366;"
       value="{{keyword}}"
       bindinput="onSearch"
@@ -36,13 +36,17 @@
             mode="{{item.kind === 'painting' ? 'aspectFill' : 'aspectFit'}}"
             lazy-load="true"
           />
+          <view class="lock-mask" wx:if="{{!item.unlocked}}">
+            <text class="lock-icon">🔒</text>
+            <text class="lock-hint">修复后解锁细节</text>
+          </view>
           <view class="order-pill">No.{{item.orderText}}</view>
           <view class="unlock-pill" wx:if="{{item.unlocked}}">{{item.starsText}}</view>
           <view class="lock-pill" wx:else>待修复</view>
         </view>
         <view class="item-info">
-          <text class="item-title">{{item.title}}</text>
-          <text class="item-sub">{{item.subtitle}}</text>
+          <text class="item-title">{{item.unlocked ? item.title : '未收录珍品 · No.' + item.orderText}}</text>
+          <text class="item-sub">{{item.unlocked ? item.subtitle : item.pieceCount + '片 · 点击前往修复'}}</text>
         </view>
       </view>
     </view>
@@ -53,29 +57,67 @@
     <view style="height: {{safeBottom + 44}}px;"></view>
   </scroll-view>
 
-  <!-- 藏品赏鉴详情弹窗（支持 100%~300% 缩放 + 完整藏品描述） -->
-  <view class="detail-mask" wx:if="{{activeItem}}" bindtap="onCloseDetail">
-    <view class="detail-sheet glass-panel" catchtap="noop">
+  <!-- 已通关藏品：全屏缩放赏鉴视图（缩放时自动隐藏信息卡，100% 全屏查看高清藏品细节） -->
+  <view class="fs-inspector" wx:if="{{activeItem}}">
+    <!-- 100vw × 100vh 原生双指缩放 + 平移画布 -->
+    <movable-area class="fs-movable-area" scale-area="true">
+      <movable-view
+        class="fs-movable-view"
+        direction="all"
+        out-of-bounds="true"
+        inertia="true"
+        scale="true"
+        scale-min="1"
+        scale-max="3"
+        scale-value="{{zoomScale}}"
+        bindscale="onPinchScale"
+        bindtap="onToggleImmersive"
+      >
+        <image
+          class="fs-image"
+          src="{{activeImageSrc}}"
+          mode="aspectFit"
+        />
+      </movable-view>
+    </movable-area>
+
+    <!-- 顶部悬浮控制栏（缩放全屏时仍保留极简返回与一键复位） -->
+    <view class="fs-top-bar" style="padding-top: {{statusBarHeight + 8}}px;">
+      <view class="fs-back-btn" bindtap="onCloseDetail">←</view>
+      <view class="fs-zoom-pills">
+        <view class="fs-pill {{zoomPct <= 105 ? 'active' : ''}}" data-pct="100" bindtap="onQuickZoom">100%</view>
+        <view class="fs-pill {{zoomPct > 105 && zoomPct <= 220 ? 'active' : ''}}" data-pct="200" bindtap="onQuickZoom">200%</view>
+        <view class="fs-pill {{zoomPct > 220 ? 'active' : ''}}" data-pct="300" bindtap="onQuickZoom">300%</view>
+      </view>
+      <view class="fs-reset-pill" wx:if="{{isZoomFullscreen}}" bindtap="onResetZoom">
+        {{zoomPct}}% 复位
+      </view>
+    </view>
+
+    <!-- 全屏缩放状态下的底部极简提示条 -->
+    <view
+      class="fs-zoom-hint-bar"
+      wx:if="{{isZoomFullscreen}}"
+      style="padding-bottom: {{safeBottom + 16}}px;"
+    >
+      <text class="fs-zoom-hint-text">全屏赏鉴中（{{zoomPct}}%）· 双指缩放或拖动查看细节 · 轻点退出全屏</text>
+    </view>
+
+    <!-- 默认态底部藏品典藏介绍卡片（缩放 >105% 或轻点画面时自动收起让出 100% 全屏） -->
+    <view
+      class="fs-info-sheet glass-panel"
+      wx:if="{{!isZoomFullscreen}}"
+      style="padding-bottom: {{safeBottom + 20}}px;"
+    >
       <view class="detail-head">
-        <view>
-          <text class="detail-code">No.{{activeItem.orderText}} · {{activeItem.pieceCount}}片</text>
+        <view class="detail-title-col">
+          <text class="detail-code">No.{{activeItem.orderText}} · {{activeItem.pieceCount}}片 · {{activeItem.starsText}}</text>
           <text class="detail-title">{{activeItem.title}}</text>
         </view>
-        <text class="detail-close" bindtap="onCloseDetail">✕</text>
       </view>
 
-      <scroll-view class="zoom-stage" scroll-x="true" scroll-y="true">
-        <view class="zoom-inner" style="width: {{zoomScale * 100}}%; height: {{zoomScale * 100}}%;">
-          <image
-            class="detail-image"
-            src="{{activeImageSrc}}"
-            mode="aspectFit"
-          />
-        </view>
-      </scroll-view>
-
       <view class="zoom-bar">
-        <text class="zoom-label">赏玩缩放 {{zoomPct}}%</text>
+        <text class="zoom-label">全屏缩放 {{zoomPct}}%</text>
         <slider
           class="zoom-slider"
           min="100"
@@ -96,10 +138,8 @@
       </scroll-view>
 
       <view class="detail-actions">
-        <button class="btn-ghost detail-btn" bindtap="onCloseDetail">合卷</button>
-        <button class="btn-gold detail-btn" bindtap="onPlayActive">
-          {{activeItem.unlocked ? '再次修复' : '前往修复'}}
-        </button>
+        <button class="btn-ghost detail-btn" bindtap="onEnterFullscreenZoom">全屏放大赏玩</button>
+        <button class="btn-gold detail-btn" bindtap="onPlayActive">再次修复</button>
       </view>
     </view>
   </view>

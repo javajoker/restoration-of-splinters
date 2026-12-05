@@ -1403,3 +1403,57 @@ dialog.app-dialog::backdrop {
   font-size: 11px;
   color: #9e9485;
 }
+
+
+/* ===== 珍宝阁缩放全屏赏鉴模式 ===== */
+.inspector-zoom-controls {
+  display: inline-flex;
+  border-radius: 999px;
+  border: 1px solid var(--gold-dim);
+  background: rgba(18, 13, 10, 0.84);
+  padding: 2px;
+  gap: 2px;
+}
+
+.inspector-zoom-controls button {
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.inspector-zoom-controls button.active {
+  background: var(--gold-main);
+  color: #1a120d;
+  font-weight: 700;
+}
+
+.inspector-screen.zoom-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  z-index: 95;
+  background: #0d0a08;
+}
+
+.inspector-screen.zoom-fullscreen .inspector-bottom {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(24px);
+}
+
+.inspector-screen.zoom-fullscreen .inspector-base-img,
+.inspector-screen.zoom-fullscreen .inspector-kintsugi-canvas {
+  max-width: 96vw;
+  max-height: 92dvh;
+}
+
+.zoom-indicator {
+  cursor: pointer;
+}

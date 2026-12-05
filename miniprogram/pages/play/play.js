@@ -69,6 +69,7 @@ Page({
     starsText: '★★★',
     durationText: '00:00',
     hasNextLevel: false,
+    canvasStyle: '',
   },
 
   _level: null,
@@ -78,7 +79,9 @@ Page({
   _ctx: null,
   _dpr: 2,
   _w: 375,
-  _h: 667,
+  _h: 520,
+  _canvasLeft: 0,
+  _canvasTop: 0,
   _rafId: null,
   _lastTs: 0,
   _destroyed: false,
@@ -173,39 +176,70 @@ Page({
 
   initCanvasAndLoad() {
     const query = wx.createSelectorQuery();
-    query
-      .select('#gameCanvas')
-      .fields({ node: true, size: true })
-      .exec((res) => {
-        if (this._destroyed || !res || !res[0] || !res[0].node) return;
-        const canvas = res[0].node;
-        const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
-        const dpr = Math.min(2, win.pixelRatio || 2);
-        const w = res[0].width || win.windowWidth || 375;
-        const h = res[0].height || win.windowHeight || 667;
+    query.select('#canvasHost').boundingClientRect();
+    query.select('#gameCanvas').fields({ node: true, size: true });
+    query.exec((res) => {
+      if (this._destroyed || !res || !res[1] || !res[1].node) return;
+      const hostRect = res[0] || {};
+      const canvas = res[1].node;
+      const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+      const dpr = Math.min(2, win.pixelRatio || 2);
+      const w = Math.max(200, Math.round(hostRect.width || res[1].width || win.windowWidth || 375));
+      const h = Math.max(240, Math.round(hostRect.height || res[1].height || (win.windowHeight || 667) - 160));
 
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-        const ctx = canvas.getContext('2d');
-        ctx.scale(dpr, dpr);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform ? ctx.setTransform(dpr, 0, 0, dpr, 0, 0) : ctx.scale(dpr, dpr);
 
-        this._canvas = canvas;
-        this._ctx = ctx;
-        this._dpr = dpr;
-        this._w = w;
-        this._h = h;
+      this._canvas = canvas;
+      this._ctx = ctx;
+      this._dpr = dpr;
+      this._w = w;
+      this._h = h;
+      this._canvasLeft = hostRect.left || 0;
+      this._canvasTop = hostRect.top || 0;
+      this._safeBounds = {
+        minX: 14,
+        minY: 14,
+        maxX: w - 14,
+        maxY: h - 14,
+      };
 
-        const topPad = (this.data.statusBarHeight || 24) + 64;
-        const bottomPad = (this.data.safeBottom || 0) + 112;
-        this._safeBounds = {
-          minX: 16,
-          minY: topPad,
-          maxX: w - 16,
-          maxY: h - bottomPad,
-        };
+      this.setData({ canvasStyle: `width: ${w}px; height: ${h}px;` });
+      this.loadLevelAssets();
+    });
+  },
 
-        this.loadLevelAssets();
-      });
+  syncCanvasSize() {
+    if (this._destroyed || !this._canvas) return;
+    const query = wx.createSelectorQuery();
+    query.select('#canvasHost').boundingClientRect();
+    query.exec((res) => {
+      if (this._destroyed || !this._canvas || !res || !res[0]) return;
+      const rect = res[0];
+      const w = Math.max(200, Math.round(rect.width || this._w));
+      const h = Math.max(180, Math.round(rect.height || this._h));
+      this._canvasLeft = rect.left || 0;
+      this._canvasTop = rect.top || 0;
+      if (w === this._w && h === this._h) return;
+      this._w = w;
+      this._h = h;
+      this._canvas.width = Math.round(w * this._dpr);
+      this._canvas.height = Math.round(h * this._dpr);
+      if (this._ctx.setTransform) {
+        this._ctx.setTransform(this._dpr, 0, 0, this._dpr, 0, 0);
+      } else {
+        this._ctx.scale(this._dpr, this._dpr);
+      }
+      this._safeBounds = {
+        minX: 14,
+        minY: 14,
+        maxX: w - 14,
+        maxY: h - 14,
+      };
+      this.setData({ canvasStyle: `width: ${w}px; height: ${h}px;` });
+    });
   },
 
   loadCanvasImage(src) {
@@ -667,28 +701,28 @@ Page({
 
   renderCompletedArtwork(ctx, now) {
     if (!this._artworkImg) return;
-    const topPad = (this.data.statusBarHeight || 24) + 66;
-    const sheetReservedH = 290 + (this.data.safeBottom || 0);
-    const availH = Math.max(180, this._h - topPad - sheetReservedH);
-    const scale = Math.min((this._w * 0.78) / this._artW, (availH * 0.86) / this._artH, 1.15);
+    const pad = 20;
+    const availW = Math.max(120, this._w - pad * 2);
+    const availH = Math.max(140, this._h - pad * 2);
+    const scale = Math.min((availW * 0.86) / this._artW, (availH * 0.88) / this._artH, 1.2);
     const dw = this._artW * scale;
     const dh = this._artH * scale;
     const dx = (this._w - dw) * 0.5;
-    const dy = topPad + (availH - dh) * 0.5;
+    const dy = (this._h - dh) * 0.5;
 
     ctx.save();
     const glow = ctx.createRadialGradient(
       this._w * 0.5,
-      dy + dh * 0.5,
-      20,
+      this._h * 0.5,
+      16,
       this._w * 0.5,
-      dy + dh * 0.5,
-      Math.max(40, Math.max(dw, dh) * 0.75)
+      this._h * 0.5,
+      Math.max(40, Math.max(dw, dh) * 0.72)
     );
     glow.addColorStop(0, `rgba(218, 180, 76, ${(0.24 * this._completeAlpha).toFixed(2)})`);
     glow.addColorStop(1, 'rgba(218, 180, 76, 0)');
     ctx.fillStyle = glow;
-    ctx.fillRect(0, topPad - 20, this._w, availH + 40);
+    ctx.fillRect(0, 0, this._w, this._h);
 
     ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
     ctx.shadowBlur = 24;
@@ -708,9 +742,12 @@ Page({
   getTouchPoint(e) {
     const touch = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
     if (!touch) return null;
+    if (typeof touch.x === 'number' && typeof touch.y === 'number') {
+      return { x: touch.x, y: touch.y };
+    }
     return {
-      x: touch.x !== undefined ? touch.x : touch.clientX,
-      y: touch.y !== undefined ? touch.y : touch.clientY,
+      x: (touch.clientX || 0) - this._canvasLeft,
+      y: (touch.clientY || 0) - this._canvasTop,
     };
   },
 
@@ -842,12 +879,17 @@ Page({
     const sec = String(durationSec % 60).padStart(2, '0');
     audio.playComplete();
 
-    this.setData({
-      phase: 'completed',
-      mergedCount: this._manager.totalMergesRequired,
-      starsText: '★'.repeat(stars) + '☆'.repeat(Math.max(0, 3 - stars)),
-      durationText: `${min}:${sec}`,
-    });
+    this.setData(
+      {
+        phase: 'completed',
+        mergedCount: this._manager.totalMergesRequired,
+        starsText: '★'.repeat(stars) + '☆'.repeat(Math.max(0, 3 - stars)),
+        durationText: `${min}:${sec}`,
+      },
+      () => {
+        setTimeout(() => this.syncCanvasSize(), 60);
+      }
+    );
   },
 
   autosaveProgress() {
