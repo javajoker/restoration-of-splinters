@@ -34,8 +34,14 @@ const ACCIDENT_SCENARIOS = [
   },
 ];
 
-function hexFromNumber(n) {
-  return `#${Number(n).toString(16).padStart(6, '0')}`;
+function resolveCssColor(val, fallback) {
+  if (typeof val === 'string' && val.trim()) {
+    return val.trim();
+  }
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return `#${Math.max(0, Math.floor(val)).toString(16).padStart(6, '0')}`;
+  }
+  return fallback;
 }
 
 Page({
@@ -479,9 +485,9 @@ Page({
 
   renderTableBackground(ctx) {
     const preset = this._tablePreset || core.getTablePreset('xuanpaper');
-    const c1 = hexFromNumber(preset.bgColor);
-    const c2 = hexFromNumber(preset.bgSecondaryColor);
-    const grad = ctx.createLinearGradient(0, 0, 0, this._h);
+    const c1 = resolveCssColor(preset.baseColor, '#F5F0E3');
+    const c2 = resolveCssColor(preset.vignetteColor, '#E5DCC6');
+    const grad = ctx.createLinearGradient(0, 0, 0, Math.max(1, this._h));
     grad.addColorStop(0, c1);
     grad.addColorStop(1, c2);
     ctx.fillStyle = grad;
@@ -677,7 +683,7 @@ Page({
       20,
       this._w * 0.5,
       dy + dh * 0.5,
-      Math.max(dw, dh) * 0.75
+      Math.max(40, Math.max(dw, dh) * 0.75)
     );
     glow.addColorStop(0, `rgba(218, 180, 76, ${(0.24 * this._completeAlpha).toFixed(2)})`);
     glow.addColorStop(1, 'rgba(218, 180, 76, 0)');

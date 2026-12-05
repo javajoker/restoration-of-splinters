@@ -68,6 +68,12 @@ describe('M10: WeChat Mini-Program Core Bundle, 20-Bundled Baseline & 500-Level 
     expect(secondPlan.upToDate).toBe(true);
     expect(secondPlan.totalDownloadBytes).toBe(0);
 
+    // 验证所有案台预设包含合法的 CSS 颜色字符串（避免 CanvasGradient addColorStop 报非法颜色）
+    for (const preset of coreBundle.TABLE_PRESET_LIST) {
+      expect(preset.baseColor).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(preset.vignetteColor).toMatch(/^#[0-9a-fA-F]{6}$/);
+    }
+
     // 验证 miniprogram 主包总大小严格小于微信 2.00 MB 上限
     const calcSize = (dir) => {
       let sum = 0;
