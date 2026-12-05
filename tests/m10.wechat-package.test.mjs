@@ -21,6 +21,12 @@ describe('M10: WeChat Mini-Program Core Bundle, 20-Bundled Baseline, Splash Art 
     expect(fs.existsSync(path.join(root, 'public/assets/ui/splash-bg.webp'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'miniprogram/assets/ui/splash-bg.webp'))).toBe(true);
 
+    // 验证 project.config.json 显式包含 assets/ 且关闭无依赖文件过滤，防止真机调试/上传丢弃动态引用的图片资源
+    const wxCfg = JSON.parse(fs.readFileSync(path.join(root, 'miniprogram/project.config.json'), 'utf8'));
+    expect(wxCfg.setting.ignoreUploadUnusedFiles).toBe(false);
+    expect(wxCfg.setting.ignoreDevUnusedFiles).toBe(false);
+    expect(wxCfg.packOptions.include.some((item) => item.value === 'assets')).toBe(true);
+
     // 验证 core-bundle.js 在 CommonJS 环境下可正常执行有机锯齿碎裂与复合体管理
     const shatter = coreBundle.generateVoronoiShatter({
       width: 240,
