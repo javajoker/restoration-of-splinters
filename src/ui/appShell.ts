@@ -237,6 +237,7 @@ export class AppShell {
       <img class="splash-bg-img" src="./assets/ui/splash-bg.webp" alt="" />
       <div class="splash-scrim"></div>
       <div class="splash-hero">
+        <img class="splash-logo-img" src="./icons/icon-192.png" alt="碎境重构 Logo" />
         <div class="splash-seal">宋韵金缮 · 博物馆修复室</div>
         <h1 class="splash-title">碎 境 重 构</h1>
         <p class="splash-sub">RESTORATION OF SPLINTERS</p>
@@ -330,9 +331,12 @@ export class AppShell {
     el.className = 'screen';
     el.innerHTML = `
       <div class="home-header">
-        <div>
-          <h1 class="brand-title">碎 境 重 构</h1>
-          <p class="brand-sub">RESTORATION OF SPLINTERS</p>
+        <div class="home-brand-row">
+          <img class="home-brand-logo" src="./icons/icon-192.png" alt="碎境重构" />
+          <div>
+            <h1 class="brand-title">碎 境 重 构</h1>
+            <p class="brand-sub">RESTORATION OF SPLINTERS</p>
+          </div>
         </div>
         <button type="button" class="icon-btn" data-home-settings aria-label="设置">⚙</button>
       </div>

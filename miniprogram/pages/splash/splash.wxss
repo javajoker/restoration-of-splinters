@@ -42,6 +42,15 @@
   text-align: center;
 }
 
+.app-logo {
+  width: 124rpx;
+  height: 124rpx;
+  border-radius: 30rpx;
+  border: 2rpx solid rgba(232, 194, 92, 0.72);
+  box-shadow: 0 12rpx 32rpx rgba(0, 0, 0, 0.58), 0 0 26rpx rgba(212, 175, 55, 0.28);
+  margin-bottom: 20rpx;
+}
+
 .seal-badge {
   font-size: 22rpx;
   letter-spacing: 6rpx;
@@ -201,6 +210,12 @@
   width: 200rpx;
   height: 80rpx;
   font-size: 26rpx;
+}
+
+.skip-wait-btn {
+  flex: 1;
+  height: 74rpx;
+  font-size: 23rpx;
 }
 
 .footer-note {

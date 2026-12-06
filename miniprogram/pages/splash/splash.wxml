@@ -8,6 +8,7 @@
   <view class="splash-scrim"></view>
 
   <view class="hero-block">
+    <image class="app-logo" src="/assets/ui/logo.png" mode="aspectFill" />
     <view class="seal-badge">宋韵金缮 · 博物馆修复室</view>
     <text class="brand-title">碎境重构</text>
     <text class="brand-sub">RESTORATION OF SPLINTERS</text>
@@ -52,10 +53,16 @@
 
     <view class="action-row" wx:if="{{ready || offline}}">
       <button class="btn-gold enter-btn" bindtap="enterHome">
-        {{offline ? '进入离线馆藏 (' + totalLevels + '关)' : '步入修古台'}}
+        {{offline ? '进入离线馆藏 (' + offlineReadyCount + '关)' : '步入修古台'}}
       </button>
       <button class="btn-ghost retry-btn" wx:if="{{offline}}" bindtap="retrySync">
         重试同步
+      </button>
+    </view>
+
+    <view class="action-row" wx:elif="{{syncingPacks}}">
+      <button class="btn-ghost skip-wait-btn" bindtap="skipWaitAndEnter">
+        先玩已离线 {{offlineReadyCount}} 关（后台下次续传）→
       </button>
     </view>
   </view>

@@ -326,19 +326,24 @@ function downloadAndExtractMetaBundle(cdnBase, remoteIndex, packsToDownload, onP
 
 /**
  * 动态版本增量目录同步：
- * - ZIP 模式下（默认）：仅请求 catalog.index.json + 1 个 catalog-all.vX.Y.Z.zip（零单文件 JSON 轮询！），
- *   并对已下载到本地的分包 ZIP 自动做版本/SHA-256 增量升级；
- * - 单关模式下：仅按需拉取变更分包的 JSON。
+ * - ZIP 模式下（默认）：
+ *   1. 请求 catalog.index.json；
+ *   2. 目录有变更时仅拉取 1 个 catalog-all.vX.Y.Z.zip 解压全部清单（零单文件 JSON 轮询）；
+ *   3. 默认增量抓取全部缺失或版本/SHA-256 变更的远程章节 ZIP 并解压至本地缓存（已最新章节 0 字节跳过），
+ *      支持 opts.shouldAbort() 随时中断并保留已完成章节，下次开机无缝续传！
+ * - 单文件模式下：仅按需拉取变更分包的 JSON（不拉取任何 ZIP）。
  */
-async function syncCatalog(onProgress) {
+async function syncCatalog(onProgress, opts = {}) {
   initLocalBaseline();
   const emit = (ev) => {
     if (typeof onProgress === 'function') onProgress(ev);
   };
+  const fetchAllBundles = opts.fetchAllBundles !== false;
+  const shouldAbort = typeof opts.shouldAbort === 'function' ? opts.shouldAbort : () => false;
 
   emit({
     phase: 'bundled',
-    percent: 12,
+    percent: 8,
     message: `主包内置 ${bundledPack.levels.length} 关离线就绪，正在核对远端版本…`,
     loadedPacks: 0,
     totalPacks: 0,
@@ -353,7 +358,7 @@ async function syncCatalog(onProgress) {
   try {
     emit({
       phase: 'index',
-      percent: 22,
+      percent: 16,
       message: '正在连接 CDN 校验动态关卡版本索引…',
       loadedPacks: 0,
       totalPacks: 0,
@@ -379,10 +384,12 @@ async function syncCatalog(onProgress) {
       ok: false,
       offline: true,
       error: err.message,
+      mode: isZipMode() ? 'zip' : 'single',
       catalogVersion: catalogState.catalogVersion,
       totalLevels: allLevelsCache.length,
       downloadedPackCount: 0,
       updatedBundleCount: 0,
+      skippedBundleCount: 0,
       downloadedBytes: 0,
     };
   }
@@ -402,13 +409,18 @@ async function syncCatalog(onProgress) {
     const totalPacks = plan.packsToDownload.length;
     let downloadedPacks = [];
 
-    // ZIP 模式：通过单个 catalog-all.vX.Y.Z.zip 一次完成全部目录更新（绝不发 24 次单文件 JSON 请求！）
+    // ZIP 模式：通过单个 catalog-all.vX.Y.Z.zip 一次完成全部目录更新（绝不发 N 次单文件 JSON 请求！）
     if (isZipMode() && remoteIndex.metaBundleUrl && totalPacks > 0) {
       const zipRes = await downloadAndExtractMetaBundle(
         cdnBase,
         remoteIndex,
         plan.packsToDownload,
-        emit
+        (ev) => {
+          emit({
+            ...ev,
+            percent: Math.min(24, Math.max(18, Math.round(18 + ((ev.percent - 32) / 52) * 6))),
+          });
+        }
       );
       downloadedPacks = zipRes.payloads;
       loadedBytes += zipRes.downloadedBytes;
@@ -418,7 +430,7 @@ async function syncCatalog(onProgress) {
       for (let i = 0; i < totalPacks; i++) {
         const meta = plan.packsToDownload[i];
         const packUrl = core.resolveVersionedAssetUrl(cdnBase, meta.url, meta.version);
-        const pctBefore = 25 + Math.round((i / Math.max(1, totalPacks)) * 60);
+        const pctBefore = 25 + Math.round((i / Math.max(1, totalPacks)) * 68);
         emit({
           phase: 'packs',
           percent: pctBefore,
@@ -455,51 +467,103 @@ async function syncCatalog(onProgress) {
     persistState();
   }
 
-  // ZIP 模式下检查：本地已解压缓存的章节 ZIP 若远端版本号或 bundleSha256 变更，自动增量更新对应 ZIP！
+  // ZIP 模式下：按版本/SHA-256 增量抓取全部未下载或有新版本更新的章节 ZIP（已最新章节 0 字节跳过！）
   let updatedBundleCount = 0;
-  if (isZipMode() && catalogState.extractedBundles) {
-    const outdatedPacks = Object.keys(catalogState.extractedBundles)
-      .map((pid) => ({
-        meta: nextPacksMeta[pid],
-        local: catalogState.extractedBundles[pid],
-      }))
-      .filter(
-        ({ meta, local }) =>
-          meta &&
-          meta.bundleUrl &&
-          local &&
-          (local.version !== meta.version ||
-            (meta.bundleSha256 && local.bundleSha256 !== meta.bundleSha256))
-      );
+  let skippedBundleCount = 0;
+  let abortedEarly = false;
+  let bundleFailError = '';
 
-    for (let i = 0; i < outdatedPacks.length; i++) {
-      const { meta } = outdatedPacks[i];
-      emit({
-        phase: 'packs',
-        percent: 86 + Math.round((i / Math.max(1, outdatedPacks.length)) * 12),
-        message: `正在增量更新已缓存章节 ZIP：${meta.packId} (v${meta.version})…`,
-        loadedPacks: i,
-        totalPacks: outdatedPacks.length,
-        loadedBytes,
-        totalBytes: loadedBytes + (meta.bundleSizeBytes || 0),
-      });
-      await downloadAndUnzipPack(meta);
-      loadedBytes += meta.bundleSizeBytes || 0;
-      updatedBundleCount++;
+  if (isZipMode()) {
+    const remoteZipPacks = remoteIndex.packs.filter((p) => !p.bundled && p.bundleUrl);
+    const bundlesToFetch = [];
+
+    for (const meta of remoteZipPacks) {
+      const localExtracted =
+        catalogState.extractedBundles && catalogState.extractedBundles[meta.packId];
+      const installedPack = catalogState.installedPacks && catalogState.installedPacks[meta.packId];
+      const sampleLevel =
+        installedPack && Array.isArray(installedPack.levels) ? installedPack.levels[0] : null;
+      const diskIntact = sampleLevel
+        ? fileExists(getCachedMainPath(sampleLevel)) && fileExists(getCachedThumbPath(sampleLevel))
+        : Boolean(localExtracted);
+
+      const isUpToDateLocal =
+        Boolean(localExtracted) &&
+        diskIntact &&
+        localExtracted.version === meta.version &&
+        (!meta.bundleSha256 || localExtracted.bundleSha256 === meta.bundleSha256);
+
+      if (isUpToDateLocal) {
+        skippedBundleCount++;
+      } else if (fetchAllBundles || Boolean(localExtracted)) {
+        bundlesToFetch.push(meta);
+      }
+    }
+
+    if (bundlesToFetch.length > 0) {
+      const totalBundleBytes = bundlesToFetch.reduce(
+        (sum, m) => sum + (m.bundleSizeBytes || 0),
+        0
+      );
+      let fetchedBundleBytes = 0;
+
+      for (let i = 0; i < bundlesToFetch.length; i++) {
+        if (shouldAbort()) {
+          abortedEarly = true;
+          break;
+        }
+
+        const meta = bundlesToFetch[i];
+        const packBytes = meta.bundleSizeBytes || 0;
+        const rangeText =
+          Array.isArray(meta.range) && meta.range.length === 2
+            ? `${meta.range[0]}–${meta.range[1]}关`
+            : meta.packId;
+
+        try {
+          await downloadAndUnzipPack(meta, (p) => {
+            const subRatio = Math.max(0, Math.min(1, (p.percent || 0) / 100));
+            const overallRatio = (i + subRatio) / bundlesToFetch.length;
+            const pct = Math.max(25, Math.min(99, 25 + Math.round(overallRatio * 74)));
+            const approxLoaded = fetchedBundleBytes + Math.round(packBytes * subRatio);
+            emit({
+              phase: 'packs',
+              percent: pct,
+              message: `ZIP 增量缓存 (${i + 1}/${bundlesToFetch.length}) · 第${rangeText}`,
+              loadedPacks: i,
+              totalPacks: bundlesToFetch.length,
+              loadedBytes: approxLoaded,
+              totalBytes: totalBundleBytes,
+            });
+          });
+          fetchedBundleBytes += packBytes;
+          loadedBytes += packBytes;
+          updatedBundleCount++;
+        } catch (bundleErr) {
+          bundleFailError = bundleErr && bundleErr.message ? bundleErr.message : '部分压缩包下载中断';
+          break;
+        }
+      }
     }
   }
 
-  const trulyUpToDate = plan.upToDate && updatedBundleCount === 0;
+  const trulyUpToDate =
+    plan.upToDate && updatedBundleCount === 0 && !abortedEarly && !bundleFailError;
+
   emit({
     phase: 'done',
     percent: 100,
     message: trulyUpToDate
-      ? `馆藏目录已是最新 v${catalogState.catalogVersion}（共 ${allLevelsCache.length} 关，0 字节增量）`
+      ? `馆藏与离线包已是最新 v${catalogState.catalogVersion}（跳过 ${skippedBundleCount} 包 · 0 字节增量）`
+      : abortedEarly
+      ? `已缓存 ${getOfflineReadyCount()} 关，其余章节稍后按需/下次开机自动续传`
+      : bundleFailError
+      ? `已缓存 ${getOfflineReadyCount()} 关（${bundleFailError}）`
       : isZipMode()
-      ? `ZIP 增量同步完成！v${catalogState.catalogVersion}（目录 1 包${updatedBundleCount > 0 ? ` + 更新 ${updatedBundleCount} 个章节 ZIP` : ' · 章节按需 ZIP 加载'}）`
-      : `增量更新完成！目录 v${catalogState.catalogVersion}（共 ${allLevelsCache.length} 关）`,
-    loadedPacks: downloadedPackCount,
-    totalPacks: downloadedPackCount,
+      ? `ZIP 全量增量同步完成！已离线就绪 ${getOfflineReadyCount()}/${allLevelsCache.length} 关`
+      : `单文件增量更新完成！目录 v${catalogState.catalogVersion}（共 ${allLevelsCache.length} 关）`,
+    loadedPacks: updatedBundleCount || downloadedPackCount,
+    totalPacks: updatedBundleCount || downloadedPackCount,
     loadedBytes,
     totalBytes: loadedBytes,
   });
@@ -508,11 +572,15 @@ async function syncCatalog(onProgress) {
     ok: true,
     offline: false,
     upToDate: trulyUpToDate,
+    abortedEarly,
+    bundleFailError,
     mode: isZipMode() ? 'zip' : 'single',
     catalogVersion: catalogState.catalogVersion,
     totalLevels: allLevelsCache.length,
+    offlineReadyCount: getOfflineReadyCount(),
     downloadedPackCount,
     updatedBundleCount,
+    skippedBundleCount,
     downloadedBytes: loadedBytes,
     invalidatedCount,
   };

@@ -1505,3 +1505,31 @@ dialog.app-dialog::backdrop {
   font-weight: 700;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
+
+
+/* ===== 应用 Logo 样式（开机页 & 首页品牌栏） ===== */
+.splash-logo-img {
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(232, 194, 92, 0.72);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 22px rgba(212, 175, 55, 0.25);
+  margin-bottom: 12px;
+  object-fit: cover;
+}
+
+.home-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.home-brand-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 194, 92, 0.65);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  object-fit: cover;
+  flex-shrink: 0;
+}

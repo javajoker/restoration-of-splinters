@@ -193,7 +193,7 @@ Page({
       mask: false,
     });
 
-    const res = await catalogManager.syncCatalog();
+    const res = await catalogManager.syncCatalog(null, { fetchAllBundles: true });
     wx.hideLoading();
     this.setData({ syncing: false });
     this.refreshState();
@@ -209,7 +209,7 @@ Page({
       wx.showToast({
         title:
           res.updatedBundleCount > 0
-            ? `ZIP 增量更新 ${res.updatedBundleCount} 章完成`
+            ? `ZIP 增量抓取 ${res.updatedBundleCount} 章完成`
             : `ZIP 目录 v${res.catalogVersion} 同步完成`,
         icon: 'success',
       });
@@ -289,7 +289,15 @@ Page({
 
   onClearImageCache() {
     const removed = catalogManager.clearImageCache();
-    this.applyFilter(false);
+    this.refreshState();
     wx.showToast({ title: `已清理 ${removed} 个缓存文件`, icon: 'none' });
+  },
+
+  onShareAppMessage() {
+    return {
+      title: '《碎境重构》· 500 关博物馆古瓷名画金缮修复',
+      path: '/pages/splash/splash',
+      imageUrl: '/assets/ui/logo.png',
+    };
   },
 });

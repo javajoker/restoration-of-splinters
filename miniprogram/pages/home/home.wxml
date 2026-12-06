@@ -2,6 +2,7 @@
   <!-- 顶部导航 -->
   <view class="top-bar" style="height: {{navBarHeight}}px;">
     <view class="brand-group">
+      <image class="brand-logo" src="/assets/ui/logo.png" mode="aspectFill" />
       <text class="brand-name">碎境重构</text>
       <text class="ver-badge">v{{catalogVersion}}</text>
     </view>

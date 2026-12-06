@@ -29,9 +29,16 @@ describe('M10: WeChat Mini-Program Core Bundle, 20-Bundled Baseline, Splash Art 
     expect(bundledPack.levels[0].imageUrl).toMatch(/^assets\/bundled\/levels\/.+\.(png|jpg)$/);
     expect(bundledPack.levels[0].thumbUrl).toMatch(/^assets\/bundled\/levels\/.+\.thumb\.(png|jpg)$/);
 
-    // 验证开机手绘画面已正确打包（小程序为 JPG，Web 为 WebP，均零 SVG）
+    // 验证开机手绘画面与应用 Logo / Web Favicon / Manifest 均已正确生成（零 SVG）
     expect(fs.existsSync(path.join(root, 'public/assets/ui/splash-bg.webp'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'miniprogram/assets/ui/splash-bg.jpg'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'miniprogram/assets/ui/logo.png'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'public/favicon.ico'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'public/favicon-32x32.png'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'public/apple-touch-icon.png'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'public/icons/icon-192.png'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'public/icons/logo-512.png'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'public/manifest.webmanifest'))).toBe(true);
 
     // 严格校验 miniprogram/ 与 cdn-dist/ 中均无任何 .webp 文件（避免微信真机打包忽略或离线解码兼容问题）
     expect(findFilesByExt(path.join(root, 'miniprogram'), '.webp')).toEqual([]);

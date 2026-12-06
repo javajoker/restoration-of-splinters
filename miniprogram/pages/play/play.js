@@ -1050,4 +1050,16 @@ Page({
       this.onBack();
     }
   },
+
+  onShareAppMessage() {
+    return {
+      title: this._level
+        ? `我正在修复 No.${String(this._level.order).padStart(3, '0')}《${this._level.name}》，一起来破镜重圆！`
+        : '《碎境重构》· 500 关博物馆珍品金缮修复',
+      path: this._level
+        ? `/pages/play/play?id=${encodeURIComponent(this._level.id)}`
+        : '/pages/splash/splash',
+      imageUrl: '/assets/ui/logo.png',
+    };
+  },
 });

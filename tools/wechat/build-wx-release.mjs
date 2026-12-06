@@ -184,7 +184,7 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
     target: 'es2020',
   });
 
-  // 2. 主包 UI 开机画面（JPG）+ 4 套意外背景图（JPG）+ 4 个透明角色立绘（调色板 PNG）
+  // 2. 主包 UI 开机画面（JPG）+ 应用 Logo（PNG）+ 4 套意外背景图（JPG）+ 4 个透明角色立绘（调色板 PNG）
   const splashSrc = path.join(PROJECT_ROOT, 'public/assets/ui/splash-bg.webp');
   if (await fileExists(splashSrc)) {
     await sharp(splashSrc)
@@ -192,6 +192,14 @@ export async function buildWechatAndCdnRelease(userOpts = {}) {
       .flatten({ background: '#14110f' })
       .jpeg({ quality: 78, mozjpeg: true })
       .toFile(path.join(miniUiDir, 'splash-bg.jpg'));
+  }
+
+  const logoSrc = path.join(PROJECT_ROOT, 'public/icons/logo-512.png');
+  if (await fileExists(logoSrc)) {
+    await sharp(logoSrc)
+      .resize(160, 160, { fit: 'cover' })
+      .png({ palette: true, quality: 84, compressionLevel: 9 })
+      .toFile(path.join(miniUiDir, 'logo.png'));
   }
 
   const accidentBgFiles = [
