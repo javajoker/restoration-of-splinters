@@ -20,51 +20,88 @@ import {
   type Vec2,
 } from './types';
 
-function distPointToPolygonBoundary(pt: Vec2, boundary: Polygon): number {
-  let best = Infinity;
-  const n = boundary.length;
-  for (let i = 0; i < n; i++) {
-    const a = boundary[i];
-    const b = boundary[(i + 1) % n];
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const lenSq = dx * dx + dy * dy;
-    const t =
-      lenSq > 1e-6 ? Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / lenSq)) : 0;
-    const px = a[0] + t * dx;
-    const py = a[1] + t * dy;
-    const d = Math.hypot(pt[0] - px, pt[1] - py);
-    if (d < best) best = d;
-  }
-  return best;
+function distPointToSegment(pt: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const lenSq = dx * dx + dy * dy;
+  const t =
+    lenSq > 1e-6 ? Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / lenSq)) : 0;
+  const px = a[0] + t * dx;
+  const py = a[1] + t * dy;
+  return Math.hypot(pt[0] - px, pt[1] - py);
+}
+
+function isOnOuterBox(a: Vec2, b: Vec2, width: number, height: number, eps = 0.5): boolean {
+  return (
+    (Math.abs(a[0]) < eps && Math.abs(b[0]) < eps) ||
+    (Math.abs(a[0] - width) < eps && Math.abs(b[0] - width) < eps) ||
+    (Math.abs(a[1]) < eps && Math.abs(b[1]) < eps) ||
+    (Math.abs(a[1] - height) < eps && Math.abs(b[1] - height) < eps)
+  );
 }
 
 /**
- * 为内部 Voronoi 断裂边注入有机锯齿微折线（参考真实瓷片断裂，每片自然呈现 10~18 边多边形）
- * 同一条内部共享边由规范端点键缓存，确保相邻两片碎片使用完全镜像一致的锯齿边、无缝咬合！
+ * 在边界裁剪与碎渣合并【之前】，对原始 Voronoi 单元的内部共享边注入有机瓷片锯齿折点：
+ * - 未裁剪的 Voronoi 图中，相邻两单元共享完全一致的边端点 (A, B) / (B, A)；
+ * - 先对共享边生成严格镜像一致的锯齿折线（限制在双种子菱形安全区内，杜绝自交），
+ *   再统一用异形轮廓裁剪，数学上保证任意复杂/凹陷器物（如镇墓兽、耳瓶）拼合边缘 100% 严丝合缝、零错位、零重叠！
  */
-function applyOrganicCeramicFracture(
-  polygons: Polygon[],
-  boundary: Polygon,
+function fractureRawVoronoiCells(
+  rawCells: readonly { cell: Polygon; seed: Vec2 }[],
+  width: number,
+  height: number,
   rng: () => number
 ): Polygon[] {
-  const edgeCache = new Map<string, Vec2[]>();
-  const q = (v: number) => Math.round(v * 2); // 0.5px 量化网格保证相邻共享边命中同一缓存键
-
-  const getFracturedInteriorPoints = (a: Vec2, b: Vec2): Vec2[] => {
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len < 16) return [a];
-
-    // 仅对内部断裂边添加瓷片锯齿，保留外轮廓器物线条光滑真实
-    const mid: Vec2 = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
-    if (distPointToPolygonBoundary(mid, boundary) < 2.2) {
-      return [a];
-    }
-
+  const q = (v: number) => Math.round(v * 50); // 0.02px 精密量化键，精确匹配 Voronoi 共享顶点
+  const makeEdgeKey = (a: Vec2, b: Vec2): { key: string; forward: boolean } => {
     const ka = `${q(a[0])},${q(a[1])}`;
     const kb = `${q(b[0])},${q(b[1])}`;
     const forward = ka < kb;
-    const key = forward ? `${ka}|${kb}` : `${kb}|${ka}`;
+    return { key: forward ? `${ka}|${kb}` : `${kb}|${ka}`, forward };
+  };
+
+  // 建立每条内部共享边到相邻两 Voronoi 单元的映射
+  const edgeOwners = new Map<string, number[]>();
+  for (let ci = 0; ci < rawCells.length; ci++) {
+    const poly = rawCells[ci].cell;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      if (isOnOuterBox(a, b, width, height)) continue;
+      const { key } = makeEdgeKey(a, b);
+      const list = edgeOwners.get(key);
+      if (list) list.push(ci);
+      else edgeOwners.set(key, [ci]);
+    }
+  }
+
+  // 检查折点到相邻两单元“非当前边”的最小距离，彻底避免尖角自交或跨边重叠
+  const minDistToOtherCellEdges = (pt: Vec2, owners: number[], selfKey: string): number => {
+    let minD = Infinity;
+    for (const ci of owners) {
+      const poly = rawCells[ci].cell;
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        if (makeEdgeKey(a, b).key === selfKey) continue;
+        const d = distPointToSegment(pt, a, b);
+        if (d < minD) minD = d;
+      }
+    }
+    return minD;
+  };
+
+  const edgeCache = new Map<string, Vec2[]>();
+
+  const getFracturedPoints = (a: Vec2, b: Vec2): Vec2[] => {
+    if (isOnOuterBox(a, b, width, height)) return [a];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 16) return [a];
+
+    const { key, forward } = makeEdgeKey(a, b);
+    const owners = edgeOwners.get(key);
+    // 仅对明确由两个 Voronoi 单元共享的内部边做锯齿化
+    if (!owners || owners.length !== 2) return [a];
 
     let innerPts = edgeCache.get(key);
     if (!innerPts) {
@@ -76,22 +113,35 @@ function applyOrganicCeramicFracture(
       const nx = -dy / segLen;
       const ny = dx / segLen;
 
-      // 依边长动态生成 1~3 个有机折点，形成逼真瓷片断口（避免尖刺自交）
-      const kinkCount = segLen >= 58 ? 3 : segLen >= 30 ? 2 : 1;
-      const maxAmp = Math.min(7.5, segLen * 0.11);
+      const s0 = rawCells[owners[0]].seed;
+      const s1 = rawCells[owners[1]].seed;
+      const halfSeedDist = Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) * 0.5;
+
+      const kinkCount = segLen >= 60 ? 3 : segLen >= 30 ? 2 : 1;
+      const maxAmp = Math.min(6.0, segLen * 0.1, halfSeedDist * 0.28);
       const pts: Vec2[] = [];
-      for (let k = 1; k <= kinkCount; k++) {
-        const baseT = k / (kinkCount + 1);
-        const jitterT = (rng() - 0.5) * (0.3 / (kinkCount + 1));
-        const t = Math.max(0.18, Math.min(0.82, baseT + jitterT));
-        const sign = k % 2 === 0 ? 1 : -1;
-        const amp = (0.45 + rng() * 0.55) * maxAmp * sign * (rng() < 0.25 ? -1 : 1);
-        const cand: Vec2 = [p0[0] + dx * t + nx * amp, p0[1] + dy * t + ny * amp];
-        // 避免锯齿顶点跑出异形器物边界之外
-        if (pointInPolygon(cand, boundary)) {
-          pts.push(cand);
+
+      if (maxAmp >= 1.2) {
+        for (let k = 1; k <= kinkCount; k++) {
+          const baseT = k / (kinkCount + 1);
+          const jitterT = (rng() - 0.5) * (0.28 / (kinkCount + 1));
+          const t = Math.max(0.2, Math.min(0.8, baseT + jitterT));
+          const sign = k % 2 === 0 ? 1 : -1;
+          const amp = (0.45 + rng() * 0.55) * maxAmp * sign * (rng() < 0.25 ? -1 : 1);
+          const cand: Vec2 = [p0[0] + dx * t + nx * amp, p0[1] + dy * t + ny * amp];
+
+          if (
+            cand[0] > 0.5 &&
+            cand[0] < width - 0.5 &&
+            cand[1] > 0.5 &&
+            cand[1] < height - 0.5 &&
+            minDistToOtherCellEdges(cand, owners, key) >= 2.6
+          ) {
+            pts.push(cand);
+          }
         }
       }
+
       innerPts = pts;
       edgeCache.set(key, innerPts);
     }
@@ -99,16 +149,15 @@ function applyOrganicCeramicFracture(
     return forward ? [a, ...innerPts] : [a, ...[...innerPts].reverse()];
   };
 
-  return polygons.map((poly) => {
+  return rawCells.map(({ cell }) => {
     const out: Polygon = [];
-    const n = poly.length;
-    for (let i = 0; i < n; i++) {
-      const a = poly[i];
-      const b = poly[(i + 1) % n];
-      out.push(...getFracturedInteriorPoints(a, b));
+    for (let i = 0; i < cell.length; i++) {
+      const a = cell[i];
+      const b = cell[(i + 1) % cell.length];
+      out.push(...getFracturedPoints(a, b));
     }
-    const clean = ensurePositiveArea(removeDuplicateConsecutive(out, 0.35));
-    return clean.length >= 3 ? clean : poly;
+    const clean = ensurePositiveArea(removeDuplicateConsecutive(out, 0.15));
+    return clean.length >= 3 ? clean : cell;
   });
 }
 
@@ -243,8 +292,8 @@ function findCollinearOverlap(
   a2: Vec2,
   b1: Vec2,
   b2: Vec2,
-  distTol = 1.25,
-  minOverlap = 3.0
+  distTol = 0.85,
+  minOverlap = 1.5
 ): Segment | null {
   const dx = a2[0] - a1[0];
   const dy = a2[1] - a1[1];
@@ -393,10 +442,10 @@ function mergeTinyShards(polygons: Polygon[], minArea: number): Polygon[] {
     }
 
     try {
-      // 略微膨胀 0.2px 合并避免共享边浮点缝隙导致产生双环
+      // 直接精确布尔并集（因前置 Voronoi 共享边已严格对齐，无需外扩膨胀，杜绝相邻边漂移与重叠！）
       const unioned = polygonClipping.union(
-        toClippingMulti(offsetPolygonOutward(shard, 0.2, 1.5)),
-        toClippingMulti(offsetPolygonOutward(current[bestNeighborIdx], 0.2, 1.5))
+        toClippingMulti(shard),
+        toClippingMulti(current[bestNeighborIdx])
       );
       const mergedPolys = extractOuterPolygons(unioned);
       if (mergedPolys.length === 1) {
@@ -404,8 +453,19 @@ function mergeTinyShards(polygons: Polygon[], minArea: number): Polygon[] {
         current.splice(smallestIdx, 1);
         changed = true;
       } else {
-        // 无法洁净合并时保留较大多边形，避免死循环
-        break;
+        // 仅在极端浮点退化时轻度 0.05px 回退兜底
+        const fallbackUnion = polygonClipping.union(
+          toClippingMulti(offsetPolygonOutward(shard, 0.05, 1.2)),
+          toClippingMulti(offsetPolygonOutward(current[bestNeighborIdx], 0.05, 1.2))
+        );
+        const fallbackPolys = extractOuterPolygons(fallbackUnion);
+        if (fallbackPolys.length === 1) {
+          current[bestNeighborIdx] = fallbackPolys[0];
+          current.splice(smallestIdx, 1);
+          changed = true;
+        } else {
+          break;
+        }
       }
     } catch {
       break;
@@ -444,27 +504,35 @@ export function generateVoronoiShatter(options: ShatterOptions): ShatterResult {
   const voronoi = delaunay.voronoi([0, 0, width, height]);
   const boundaryMulti = isRect ? null : toClippingMulti(boundary);
 
-  let rawPolygons: Polygon[] = [];
+  const rawVoronoiCells: { cell: Polygon; seed: Vec2 }[] = [];
   for (let i = 0; i < seeds.length; i++) {
     const cell = voronoi.cellPolygon(i);
     if (!cell || cell.length < 4) continue;
     const openCell = ensurePositiveArea(
       removeDuplicateConsecutive(
         cell.slice(0, -1).map(([x, y]) => [x, y] as Vec2),
-        0.25
+        0.15
       )
     );
     if (openCell.length < 3 || polygonArea(openCell) < 4) continue;
+    rawVoronoiCells.push({ cell: openCell, seed: seeds[i] });
+  }
 
+  // 1) 在边界裁剪前对所有内部 Voronoi 共享边统一生成镜像锯齿折线（数学保证 100% 严丝合缝咬合）
+  const fracturedCells = fractureRawVoronoiCells(rawVoronoiCells, width, height, rng);
+
+  // 2) 使用同一器物边界裁剪每个已锯齿化的 Voronoi 单元
+  let rawPolygons: Polygon[] = [];
+  for (const cellPoly of fracturedCells) {
     if (!boundaryMulti) {
-      rawPolygons.push(openCell);
+      rawPolygons.push(cellPoly);
     } else {
       try {
-        const clipped = polygonClipping.intersection(toClippingMulti(openCell), boundaryMulti);
+        const clipped = polygonClipping.intersection(toClippingMulti(cellPoly), boundaryMulti);
         const pieces = extractOuterPolygons(clipped);
         rawPolygons.push(...pieces);
       } catch {
-        rawPolygons.push(openCell);
+        rawPolygons.push(cellPoly);
       }
     }
   }
@@ -474,9 +542,6 @@ export function generateVoronoiShatter(options: ShatterOptions): ShatterResult {
   const avgArea = totalArea / Math.max(1, targetCount);
   const minShardArea = Math.max(avgArea * 0.32, Math.min(avgArea * 0.45, 420));
   rawPolygons = mergeTinyShards(rawPolygons, minShardArea);
-
-  // 为所有内部断裂边注入镜像一致的有机瓷片锯齿折点（多边形边数自然丰富，如图 2）
-  rawPolygons = applyOrganicCeramicFracture(rawPolygons, boundary, rng);
 
   const fragments: FragmentData[] = rawPolygons.map((polygon, id) => {
     const clean = ensurePositiveArea(polygon);

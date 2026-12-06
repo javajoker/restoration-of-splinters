@@ -1,4 +1,6 @@
+import polygonClipping from 'polygon-clipping';
 import { describe, expect, it } from 'vitest';
+import { getLevelById } from '../src/config/levelRegistry';
 import { CompositeManager } from '../src/core/gameplay/compositeGroup';
 import { extractNormalizedAlphaContour, scaleNormalizedContour } from '../src/core/geometry/contour';
 import { offsetPolygonOutward } from '../src/core/geometry/haloOffset';
@@ -219,5 +221,63 @@ describe('M2: Corrected Snap Overlap Algorithm & Composite Groups', () => {
     expect(manager.groupCount).toBe(1);
     expect(manager.isCleared).toBe(true);
     expect(manager.getAllSealedSegments().length).toBeGreaterThan(0);
+  });
+
+  it('produces zero-overlap, 100% connected interlocking fracture edges on concave spiky contour (No.005)', () => {
+    const lvl5 = getLevelById('museum-005');
+    expect(lvl5).toBeDefined();
+    if (!lvl5 || lvl5.source.type !== 'image') {
+      throw new Error('museum-005 image source missing');
+    }
+    const src = lvl5.source;
+    expect(src.contourPolygon && src.contourPolygon.length >= 20).toBe(true);
+
+    const artW = 240;
+    const artH = Math.round((240 * src.height) / src.width);
+    const contour = scaleNormalizedContour(src.contourPolygon!, artW, artH);
+    const shatter = generateVoronoiShatter({
+      width: artW,
+      height: artH,
+      fragmentCount: lvl5!.fragmentCount,
+      seed: 5 * 7919 + 202601,
+      boundary: contour,
+      haloExpandRange: 15,
+    });
+
+    // 1. 任意两片碎片之间严格无重叠错位（overlapArea < 1px²）
+    const toMulti = (poly: [number, number][]): polygonClipping.MultiPolygon => [
+      [[...poly, poly[0]]],
+    ];
+    let overlapArea = 0;
+    for (let i = 0; i < shatter.fragments.length; i++) {
+      for (let j = i + 1; j < shatter.fragments.length; j++) {
+        const inter = polygonClipping.intersection(
+          toMulti(shatter.fragments[i].polygon),
+          toMulti(shatter.fragments[j].polygon)
+        );
+        for (const polyWithHoles of inter) {
+          const ring = polyWithHoles[0];
+          if (!ring || ring.length < 4) continue;
+          overlapArea += polygonArea(ring.slice(0, -1) as [number, number][]);
+        }
+      }
+    }
+    expect(overlapArea).toBeLessThan(1.0);
+
+    // 2. 总面积与外轮廓面积高度守恒（无缝隙缺失）
+    const boundaryArea = polygonArea(contour);
+    const sumFragArea = shatter.fragments.reduce((s, f) => s + f.area, 0);
+    expect(Math.abs(boundaryArea - sumFragArea) / boundaryArea).toBeLessThan(0.002);
+
+    // 3. 全部碎片强连通，可完整吸附拼合为 1 块
+    const manager = new CompositeManager(shatter, 15);
+    let safety = 0;
+    while (!manager.isCleared && safety++ < 30) {
+      const pair = manager.findUnmergedAdjacentPair();
+      expect(pair).not.toBeNull();
+      const merged = manager.mergeGroups(pair!.groupA.groupId, pair!.groupB.groupId);
+      expect(merged).not.toBeNull();
+    }
+    expect(manager.isCleared).toBe(true);
   });
 });
