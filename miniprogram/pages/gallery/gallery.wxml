@@ -1,66 +1,273 @@
 <view class="gallery-root" style="padding-top: {{statusBarHeight}}px;">
+  <!-- 顶部标题栏（避开右侧微信胶囊） -->
   <view class="top-bar" style="height: {{navBarHeight}}px;">
     <view class="back-btn" bindtap="onBack">←</view>
-    <text class="bar-title">珍宝阁 · 已藏 {{clearedCount}} / {{totalLevels}}</text>
+    <view class="title-wrap">
+      <text class="bar-title">珍宝阁 · 文明长卷</text>
+      <text class="bar-sub">已修复收录 {{clearedCount}} / {{totalLevels}} 件</text>
+    </view>
   </view>
 
+  <!-- 横向品类导航栏（5 大博物馆品类 + 全部全景） -->
+  <scroll-view class="category-bar" scroll-x="true" enable-flex="true" show-scrollbar="false">
+    <view class="category-track">
+      <view
+        wx:for="{{categories}}"
+        wx:key="id"
+        class="cat-pill {{activeCategory === item.id ? 'active' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="onSelectCategory"
+      >
+        <view class="cat-dot" style="background: {{item.accent}};"></view>
+        <text class="cat-name">{{item.name}}</text>
+        <text class="cat-count">{{item.clearedCount}}/{{item.totalCount}}</text>
+      </view>
+    </view>
+  </scroll-view>
+
+  <!-- 策展叙事导语与当前品类进度 -->
+  <view class="narrative-banner glass-panel">
+    <view class="narrative-head">
+      <text class="narrative-kicker">
+        {{activeCategory === 'all' ? '纵观千年纪元 × 横览东西品类' : activeCategoryMeta.name + ' · 千年演进脉络'}}
+      </text>
+      <text class="narrative-stat">已藏 {{activeClearedCount}} / {{activeTotalCount}}</text>
+    </view>
+    <text class="narrative-tagline">{{activeCategoryMeta.tagline}}</text>
+    <view class="narrative-bar-track">
+      <view class="narrative-bar-fill" style="width: {{activeProgressPct}}%;"></view>
+    </view>
+  </view>
+
+  <!-- 视图切换、已修复筛选与检索栏 -->
   <view class="filter-bar">
+    <view class="mode-switch">
+      <view
+        class="mode-opt {{viewMode === 'timeline' ? 'active' : ''}}"
+        data-mode="timeline"
+        bindtap="onSwitchViewMode"
+      >
+        时间轴
+      </view>
+      <view
+        class="mode-opt {{viewMode === 'grid' ? 'active' : ''}}"
+        data-mode="grid"
+        bindtap="onSwitchViewMode"
+      >
+        网格
+      </view>
+    </view>
+
     <view
       class="filter-chip {{onlyCleared ? 'active' : ''}}"
       bindtap="onToggleOnlyCleared"
     >
-      {{onlyCleared ? '仅看已修复' : '显示全部馆藏'}}
+      {{onlyCleared ? '✓ 仅已修复' : '全部馆藏'}}
     </view>
+
     <input
       class="search-input"
-      placeholder="检索已修复藏品名称 / 朝代…"
+      placeholder="检索文物 / 朝代 / 品类…"
       placeholder-style="color: #7c7366;"
       value="{{keyword}}"
       bindinput="onSearch"
     />
   </view>
 
-  <scroll-view class="gallery-scroll" scroll-y="true">
-    <view class="gallery-grid">
+  <!-- 时间轴纪元快捷锚点（仅时间轴模式展示） -->
+  <scroll-view
+    wx:if="{{viewMode === 'timeline' && timelineSections.length > 1}}"
+    class="epoch-anchor-bar"
+    scroll-x="true"
+    enable-flex="true"
+    show-scrollbar="false"
+  >
+    <view class="epoch-anchor-track">
       <view
-        wx:for="{{visibleItems}}"
+        wx:for="{{timelineSections}}"
         wx:key="id"
-        class="item-card glass-panel {{item.unlocked ? '' : 'locked'}}"
+        class="epoch-anchor-pill {{activeEpochId === item.id ? 'active' : ''}}"
         data-id="{{item.id}}"
-        bindtap="onInspect"
+        bindtap="onJumpEpoch"
       >
-        <view class="item-thumb-wrap">
-          <image
-            wx:if="{{item.thumb}}"
-            class="item-thumb {{item.kind === 'painting' ? 'cover' : 'contain'}}"
-            src="{{item.thumb}}"
-            mode="{{item.kind === 'painting' ? 'aspectFill' : 'aspectFit'}}"
-            lazy-load="true"
-          />
-          <view class="lock-mask" wx:if="{{!item.unlocked}}">
-            <text class="lock-icon">🔒</text>
-            <text class="lock-hint">修复后解锁细节</text>
+        <text class="anchor-act">{{item.act}}</text>
+        <text class="anchor-title">{{item.title}}</text>
+        <text class="anchor-cnt">{{item.totalCount}}</text>
+      </view>
+    </view>
+  </scroll-view>
+
+  <!-- 主内容滚动区 -->
+  <scroll-view
+    class="gallery-scroll"
+    scroll-y="true"
+    scroll-into-view="{{scrollIntoEpoch}}"
+    scroll-with-animation="true"
+  >
+    <!-- ===== 模式 A：纵向时间轴 × 横向品类 叙事长卷（默认） ===== -->
+    <view class="timeline-root" wx:if="{{viewMode === 'timeline'}}">
+      <view class="timeline-spine" wx:if="{{timelineSections.length > 0}}"></view>
+
+      <view
+        wx:for="{{timelineSections}}"
+        wx:key="id"
+        wx:for-item="section"
+        id="{{section.anchorId}}"
+        class="epoch-block"
+      >
+        <!-- 纪元时间轴节点头 -->
+        <view class="epoch-header">
+          <view class="epoch-node"></view>
+          <view class="epoch-head-card glass-panel">
+            <view class="epoch-meta-row">
+              <view class="epoch-act-badge">{{section.act}} · {{section.milestone}}</view>
+              <text class="epoch-period">{{section.periodLabel}}</text>
+            </view>
+            <view class="epoch-title-row">
+              <text class="epoch-title">{{section.title}}</text>
+              <text class="epoch-progress-text">已藏 {{section.clearedCount}} / {{section.totalCount}}</text>
+            </view>
+            <text class="epoch-narrative">{{section.narrative}}</text>
+            <view class="epoch-mini-bar">
+              <view class="epoch-mini-fill" style="width: {{section.progressPct}}%;"></view>
+            </view>
           </view>
-          <view class="order-pill">No.{{item.orderText}}</view>
-          <view class="unlock-pill" wx:if="{{item.unlocked}}">{{item.starsText}}</view>
-          <view class="lock-pill" wx:else>待修复</view>
         </view>
-        <view class="item-info">
-          <text class="item-title">{{item.unlocked ? item.title : '未收录珍品 · No.' + item.orderText}}</text>
-          <text class="item-sub">{{item.unlocked ? item.subtitle : item.pieceCount + '片 · 点击前往修复'}}</text>
+
+        <!-- 纪元内：横向品类展陈轨道 -->
+        <view class="epoch-lanes">
+          <view
+            wx:for="{{section.lanes}}"
+            wx:key="laneKey"
+            wx:for-item="lane"
+            class="discipline-lane"
+          >
+            <view class="lane-head">
+              <view class="lane-head-left">
+                <view class="lane-dot" style="background: {{lane.accent}};"></view>
+                <text class="lane-name">{{lane.categoryName}}</text>
+                <text class="lane-count">{{lane.clearedCount}}/{{lane.totalCount}} 件</text>
+              </view>
+              <view
+                wx:if="{{activeCategory === 'all'}}"
+                class="lane-focus-btn"
+                data-id="{{lane.categoryId}}"
+                bindtap="onSelectCategory"
+              >
+                看此品类脉络 →
+              </view>
+            </view>
+
+            <scroll-view class="lane-scroll" scroll-x="true" enable-flex="true" show-scrollbar="false">
+              <view class="lane-cards">
+                <view
+                  wx:for="{{lane.items}}"
+                  wx:key="id"
+                  wx:for-item="card"
+                  class="lane-card glass-panel {{card.unlocked ? '' : 'locked'}}"
+                  data-id="{{card.id}}"
+                  bindtap="onInspect"
+                >
+                  <view class="lane-thumb-wrap">
+                    <image
+                      wx:if="{{card.thumb}}"
+                      class="lane-thumb {{card.kind === 'painting' ? 'cover' : 'contain'}}"
+                      src="{{card.thumb}}"
+                      mode="{{card.kind === 'painting' ? 'aspectFill' : 'aspectFit'}}"
+                      lazy-load="true"
+                    />
+                    <view class="lock-mask compact" wx:if="{{!card.unlocked}}">
+                      <text class="lock-icon-sm">🔒</text>
+                      <text class="lock-hint-sm">待修复</text>
+                    </view>
+                    <view class="year-pill">{{card.yearLabel}}</view>
+                    <view class="unlock-pill compact" wx:if="{{card.unlocked}}">{{card.starsText}}</view>
+                    <view class="order-corner" wx:else>No.{{card.orderText}}</view>
+                  </view>
+                  <view class="lane-card-info">
+                    <text class="lane-card-title">{{card.unlocked ? card.title : '未收录珍品 · ' + card.orderText}}</text>
+                    <text class="lane-card-sub">{{card.unlocked ? card.subtitle : card.pieceCount + '片 · 点击修复'}}</text>
+                  </view>
+                </view>
+
+                <!-- 横向末尾展开本轨道全部藏品 -->
+                <view
+                  wx:if="{{lane.hasMore}}"
+                  class="lane-more-card glass-panel"
+                  data-lanekey="{{lane.laneKey}}"
+                  bindtap="onExpandLane"
+                >
+                  <text class="lane-more-plus">+{{lane.remainingCount}}</text>
+                  <text class="lane-more-label">展开本栏全部</text>
+                  <text class="lane-more-sub">共 {{lane.totalCount}} 件</text>
+                </view>
+              </view>
+            </scroll-view>
+          </view>
         </view>
+      </view>
+
+      <!-- 尾声收束铭文 -->
+      <view class="timeline-epilogue" wx:if="{{timelineSections.length > 0}}">
+        <view class="epilogue-dot"></view>
+        <text class="epilogue-text">—— 五千年器物与丹青脉络至此合卷，静候下一件珍品复原归阁 ——</text>
+      </view>
+
+      <view class="empty-state" wx:if="{{timelineSections.length === 0}}">
+        <text class="empty-title">当前筛选条件下暂无馆藏</text>
+        <text class="empty-sub">{{onlyCleared ? '去修复台复原一件珍宝后，它将点亮于此处时间轴' : '请尝试切换品类或清除检索关键词'}}</text>
+        <view class="empty-reset-btn" bindtap="onResetFilters">重置筛选</view>
       </view>
     </view>
 
-    <view class="load-more" wx:if="{{hasMore}}">
-      <button class="btn-ghost more-btn" bindtap="onLoadMore">加载更多藏品</button>
+    <!-- ===== 模式 B：经典平铺网格（同步支持横向品类与搜索过滤） ===== -->
+    <view wx:else>
+      <view class="gallery-grid" wx:if="{{visibleItems.length > 0}}">
+        <view
+          wx:for="{{visibleItems}}"
+          wx:key="id"
+          class="item-card glass-panel {{item.unlocked ? '' : 'locked'}}"
+          data-id="{{item.id}}"
+          bindtap="onInspect"
+        >
+          <view class="item-thumb-wrap">
+            <image
+              wx:if="{{item.thumb}}"
+              class="item-thumb {{item.kind === 'painting' ? 'cover' : 'contain'}}"
+              src="{{item.thumb}}"
+              mode="{{item.kind === 'painting' ? 'aspectFill' : 'aspectFit'}}"
+              lazy-load="true"
+            />
+            <view class="lock-mask" wx:if="{{!item.unlocked}}">
+              <text class="lock-icon">🔒</text>
+              <text class="lock-hint">修复后解锁细节</text>
+            </view>
+            <view class="order-pill">{{item.yearLabel}} · {{item.orderText}}</view>
+            <view class="unlock-pill" wx:if="{{item.unlocked}}">{{item.starsText}}</view>
+            <view class="lock-pill" wx:else>{{item.disciplineShort}}</view>
+          </view>
+          <view class="item-info">
+            <text class="item-title">{{item.unlocked ? item.title : '未收录珍品 · No.' + item.orderText}}</text>
+            <text class="item-sub">{{item.unlocked ? item.epochTitle + ' · ' + item.disciplineShort : item.epochTitle + ' · ' + item.pieceCount + '片'}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="empty-state" wx:if="{{visibleItems.length === 0}}">
+        <text class="empty-title">当前筛选条件下暂无馆藏</text>
+        <view class="empty-reset-btn" bindtap="onResetFilters">重置筛选</view>
+      </view>
+
+      <view class="load-more" wx:if="{{hasMore}}">
+        <button class="btn-ghost more-btn" bindtap="onLoadMore">加载更多藏品</button>
+      </view>
     </view>
+
     <view style="height: {{safeBottom + 44}}px;"></view>
   </scroll-view>
 
   <!-- 已通关藏品：全屏缩放赏鉴视图（缩放时自动隐藏信息卡，100% 全屏查看高清藏品细节） -->
   <view class="fs-inspector" wx:if="{{activeItem}}">
-    <!-- 100vw × 100vh 原生双指缩放 + 平移画布 -->
     <movable-area class="fs-movable-area" scale-area="true">
       <movable-view
         class="fs-movable-view"
@@ -82,7 +289,6 @@
       </movable-view>
     </movable-area>
 
-    <!-- 顶部悬浮控制栏（缩放全屏时仍保留极简返回与一键复位） -->
     <view class="fs-top-bar" style="padding-top: {{statusBarHeight + 8}}px;">
       <view class="fs-back-btn" bindtap="onCloseDetail">←</view>
       <view class="fs-zoom-pills">
@@ -95,7 +301,6 @@
       </view>
     </view>
 
-    <!-- 全屏缩放状态下的底部极简提示条 -->
     <view
       class="fs-zoom-hint-bar"
       wx:if="{{isZoomFullscreen}}"
@@ -104,12 +309,16 @@
       <text class="fs-zoom-hint-text">全屏赏鉴中（{{zoomPct}}%）· 双指缩放或拖动查看细节 · 轻点退出全屏</text>
     </view>
 
-    <!-- 默认态底部藏品典藏介绍卡片（缩放 >105% 或轻点画面时自动收起让出 100% 全屏） -->
     <view
       class="fs-info-sheet glass-panel"
       wx:if="{{!isZoomFullscreen}}"
       style="padding-bottom: {{safeBottom + 20}}px;"
     >
+      <view class="detail-curator-tags">
+        <text class="curator-tag">{{activeItem.epochAct}} · {{activeItem.epochTitle}}</text>
+        <text class="curator-tag gold">{{activeItem.disciplineName}}</text>
+        <text class="curator-tag">{{activeItem.yearLabel}}</text>
+      </view>
       <view class="detail-head">
         <view class="detail-title-col">
           <text class="detail-code">No.{{activeItem.orderText}} · {{activeItem.pieceCount}}片 · {{activeItem.starsText}}</text>

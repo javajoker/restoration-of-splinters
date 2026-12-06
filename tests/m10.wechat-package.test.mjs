@@ -149,4 +149,70 @@ describe('M10: WeChat Mini-Program Core Bundle, 20-Bundled Baseline, Splash Art 
     const miniBytes = calcSize(path.join(root, 'miniprogram'));
     expect(miniBytes).toBeLessThan(2 * 1024 * 1024);
   });
+
+  it('classifies all 500 levels into 6 chronological vertical epochs x 5 horizontal categories without anomalies', () => {
+    const root = process.cwd();
+    const taxonomy = require(path.join(root, 'miniprogram/utils/galleryTaxonomy.js'));
+    const imported = JSON.parse(
+      fs.readFileSync(path.join(root, 'src/config/importedLevels.generated.json'), 'utf8')
+    );
+    const levels = imported.levels;
+    expect(levels).toHaveLength(500);
+
+    const enriched = levels.map((lvl, idx) =>
+      taxonomy.enrichArtifactForGallery({
+        ...lvl,
+        title: lvl.name,
+        subtitle: lvl.era,
+        orderText: String(lvl.order).padStart(3, '0'),
+        unlocked: idx < 12,
+      })
+    );
+
+    // 所有 500 关年份解析均合理且无油画错落到远古纪元
+    for (const item of enriched) {
+      expect(Number.isFinite(item.year)).toBe(true);
+      expect(item.year).toBeGreaterThanOrEqual(-3500);
+      expect(item.year).toBeLessThanOrEqual(2026);
+      if (item.disciplineId === 'oil_painting') {
+        expect(item.year).toBeGreaterThanOrEqual(1200);
+      }
+    }
+
+    const catStats = taxonomy.buildCategoryStats(enriched);
+    const allStat = catStats.find((c) => c.id === 'all');
+    expect(allStat.totalCount).toBe(500);
+    expect(allStat.clearedCount).toBe(12);
+    const sumByCat = catStats
+      .filter((c) => c.id !== 'all')
+      .reduce((acc, c) => acc + c.totalCount, 0);
+    expect(sumByCat).toBe(500);
+
+    // 全景叙事时间轴覆盖全部 6 大历史纪元，且纪元总数合计 500 件
+    const fullTimeline = taxonomy.buildNarrativeTimeline(enriched, { activeCategory: 'all' });
+    expect(fullTimeline.sections).toHaveLength(6);
+    expect(fullTimeline.sections[0].id).toBe('ancient');
+    expect(fullTimeline.sections[5].id).toBe('modern');
+    expect(fullTimeline.sections.reduce((acc, s) => acc + s.totalCount, 0)).toBe(500);
+
+    // 同一纪元（如明代与文艺复兴）内同时存在多个横向品类轨道形成同代对话
+    const mingSec = fullTimeline.sections.find((s) => s.id === 'ming_renaissance');
+    expect(mingSec.lanes.length).toBeGreaterThanOrEqual(4);
+
+    // 切换单一横向品类（如中华古瓷），每个纪元仅输出该品类单轨
+    const cnTimeline = taxonomy.buildNarrativeTimeline(enriched, { activeCategory: 'cn_ceramic' });
+    expect(cnTimeline.sections.length).toBeGreaterThanOrEqual(5);
+    for (const sec of cnTimeline.sections) {
+      expect(sec.lanes).toHaveLength(1);
+      expect(sec.lanes[0].categoryId).toBe('cn_ceramic');
+    }
+
+    // 仅看已修复过滤精确匹配 12 件
+    const clearedTimeline = taxonomy.buildNarrativeTimeline(enriched, {
+      activeCategory: 'all',
+      onlyCleared: true,
+    });
+    expect(clearedTimeline.filteredItems).toHaveLength(12);
+    expect(clearedTimeline.sections.reduce((acc, s) => acc + s.totalCount, 0)).toBe(12);
+  });
 });
