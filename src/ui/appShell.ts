@@ -203,7 +203,6 @@ export class AppShell {
     this.resumeModal = new ResumeConfirmModal();
 
     this.frame.append(
-      this.splashScreen,
       this.homeScreen,
       this.playScreen,
       this.galleryView.listEl,
@@ -216,7 +215,7 @@ export class AppShell {
     );
 
     this.root.innerHTML = '';
-    this.root.appendChild(this.frame);
+    this.root.append(this.frame, this.splashScreen);
 
     // 切后台自动存档
     webPlatform.onHide(() => this.saveCurrentSessionNow());
