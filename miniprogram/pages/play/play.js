@@ -573,11 +573,69 @@ Page({
     const groups = this._manager.getAllGroups().sort((a, b) => a.zIndex - b.zIndex);
     for (const g of groups) {
       const isDragging = g.groupId === this._dragGroupId;
-      const isHinted =
-        this._hintFlash &&
-        (g.groupId === this._hintFlash.groupAId || g.groupId === this._hintFlash.groupBId);
-      this.drawGroup(ctx, g, isDragging, isHinted, now);
+      this.drawGroup(ctx, g, isDragging, now);
     }
+
+    // 【金石观微】与 Web App 保持一致：仅高亮两块待拼合碎片对应的匹配断口边（流金辉光），不画整块虚线外框
+    if (this._hintFlash && this._hintFlash.sharedEdges) {
+      this.renderHintEdges(ctx, now);
+    }
+  },
+
+  renderHintEdges(ctx, now) {
+    const flash = this._hintFlash;
+    if (!flash || !this._manager) return;
+    const remainingSec = Math.max(0, (flash.expiresAt - now) / 1000);
+    if (remainingSec <= 0) return;
+
+    const gA = this._manager.getGroup(flash.groupAId);
+    const gB = this._manager.getGroup(flash.groupBId);
+    if (!gA || !gB) return;
+
+    const pulse = 0.55 + 0.45 * Math.sin(now * 0.009);
+    const fade = Math.min(1, remainingSec * 1.5);
+    const alpha = pulse * fade;
+
+    const drawForGroup = (g) => {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const traceSegments = () => {
+        ctx.beginPath();
+        for (const edge of flash.sharedEdges) {
+          for (const s of edge.segments || []) {
+            const p1 = core.transformPoint([s.ax, s.ay], g.tx, g.ty, g.rotationRad);
+            const p2 = core.transformPoint([s.bx, s.by], g.tx, g.ty, g.rotationRad);
+            ctx.moveTo(p1[0], p1[1]);
+            ctx.lineTo(p2[0], p2[1]);
+          }
+        }
+      };
+
+      // 外层暖金柔和光晕（与 Web 端 9px #ffe48c 一致）
+      traceSegments();
+      ctx.strokeStyle = `rgba(255, 228, 140, ${(alpha * 0.42).toFixed(3)})`;
+      ctx.lineWidth = 9;
+      ctx.stroke();
+
+      // 中层鎏金主线（在古宣素案浅底上同样清晰醒目）
+      traceSegments();
+      ctx.strokeStyle = `rgba(218, 168, 48, ${(alpha * 0.88).toFixed(3)})`;
+      ctx.lineWidth = 4.2;
+      ctx.stroke();
+
+      // 内层高光亮白金芯（与 Web 端 #fff8dc 一致）
+      traceSegments();
+      ctx.strokeStyle = `rgba(255, 248, 220, ${(alpha * 0.96).toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.restore();
+    };
+
+    drawForGroup(gA);
+    drawForGroup(gB);
   },
 
   renderTableBackground(ctx) {
@@ -676,19 +734,19 @@ Page({
     }
   },
 
-  drawGroup(ctx, group, isDragging, isHinted, now) {
+  drawGroup(ctx, group, isDragging, now) {
     ctx.save();
     ctx.translate(group.tx, group.ty);
     ctx.rotate(group.rotationRad);
 
-    if (isDragging || isHinted) {
+    if (isDragging) {
       const pulse = 0.55 + 0.45 * Math.sin(now * 0.008);
-      const near = isDragging ? this._activeProximity : 1;
+      const near = this._activeProximity;
       ctx.save();
       ctx.setLineDash([7, 5]);
-      ctx.lineWidth = isHinted ? 2.2 : 1.5;
+      ctx.lineWidth = 1.5;
       ctx.strokeStyle =
-        near > 0.35 || isHinted
+        near > 0.35
           ? `rgba(232, 194, 86, ${(0.55 + 0.4 * pulse).toFixed(2)})`
           : 'rgba(180, 152, 96, 0.52)';
       for (const halo of group.localHaloPolygons || []) {
@@ -1003,13 +1061,14 @@ Page({
     }
     this._hintCount++;
     audio.playSnap(1);
-    const { groupA, groupB } = res.pair;
+    const { groupA, groupB, sharedEdges } = res.pair;
     this._manager.bringToFront(groupA.groupId);
     this._manager.bringToFront(groupB.groupId);
     this._hintFlash = {
       groupAId: groupA.groupId,
       groupBId: groupB.groupId,
-      expiresAt: Date.now() + 3800,
+      sharedEdges: sharedEdges || [],
+      expiresAt: Date.now() + 3400,
     };
     this.setData({ hintCd: Math.ceil(this._hintAssistant.cooldown.remaining) });
   },
