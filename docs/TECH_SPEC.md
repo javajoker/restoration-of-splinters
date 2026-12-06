@@ -141,103 +141,30 @@ npm run release
 
 ---
 
-## 9. v1.2 微信小程序架构与动态版本增量同步协议
+## 5. v1.2+ 双端同源架构、零 WebP 资产与增量同步协议
 
-### 9.1 共享核心算法打包（单源双端）
-- `src/core/wxEntry.ts` 通过 `esbuild` 编译为 CommonJS 模块 `miniprogram/lib/core-bundle.js`，将 Voronoi 有机碎裂、外延检测光环、修正版共享边吸附、`CompositeManager`、打乱平铺物理、重整桌面、提示冷却、星级评定及版本增量同步引擎 100% 复用于微信小程序，避免双端逻辑分叉。
-- 打包脚本：`tools/wechat/build-wx-release.mjs`（`npm run build:wechat`）自动完成：
+### 5.1 共享核心算法打包（单源双端）
+- `src/core/wxEntry.ts` 通过 `esbuild` 编译为单文件 CommonJS 模块 `miniprogram/lib/core-bundle.js`，将以下核心逻辑 100% 复用于 Web H5 与微信小程序：
+  - **预裁切无漏缝 Voronoi 碎裂（`voronoiShatter.ts`）**：在凸包与器物轮廓做布尔交集之前，对共享中垂线执行规范化起点/终点排序的确定性折线扰动，随后再用同一条扰动共享边界与外轮廓求交，消除尖锐非凸器物（如 `No.005` 唐代三彩镇墓兽）的锯齿错位与细缝，同时内置碎片连通性校验。
+  - **刚体复合与吸附（`CompositeManager` / `snapJudge.ts`）**：扩展 AABB 粗筛 + 拓扑邻接校验 + 共享边贴合度计算。
+  - **全桌面防遮挡重整（`tidyLayout.ts`）**：`computeTidyLayoutPlan` 采用双阶段算法：
+    1. **阶段 1（自适应多行货架平铺）**：遍历候选间距 `[14, 10, 7, 4, 2, 0]`，按组高度/面积降序排列后铺满整个安全桌面（含中心区域），每行水平 `space-evenly`、行间垂直 `space-evenly`，尽量使任意两组之间 **0 重叠**；
+    2. **阶段 2（稠密棋盘压缩 + 24 轮成对 AABB 排斥松弛）**：当 60 块级稠密关卡的理想行总高度超过桌面高度时，按比例压缩行距并执行 24 轮成对 AABB 最小分离推开与 `safeBounds` 钳制，将遮挡率压至最低。
+  - **下一关选关算法（`nextLevelPicker.ts`）**：`pickNextLevel` 无论处于随机还是顺序模式，均先过滤掉当前关及全部已通关关卡（`!clearedIds.has(l.id)`）；开启 `random_next_level`（默认 `true`）时在本地已缓存/离线可用未通关池中随机抽取（若均已通关则回退至全量未通关池），关闭时按 `order` 递增取下一未通关关卡（末尾自动回绕至更早未通关关卡），不重复已完成关卡。
+  - **提示、冷却与评星（`HintAssistant` / `CooldownTracker` / `starRating.ts`）**：双端均高亮展示相邻碎片的匹配断口折线（小程序端 `renderHintEdges` 与 Web 端完全对齐）。
+  - **动态增量同步引擎（`versionedCatalog.ts`）**：`computeIncrementalSyncPlan` / `applyIncrementalPacks`。
+
+### 5.2 零 WebP 跨端资产与 20 关紧凑 ZIP 分包协议
+- **零 WebP 策略**：微信 `.wxapkg` 代码包白名单拒绝 `.webp` 且部分机型离线解码不一致，因此小程序主包（`miniprogram/`）与 CDN 离线分包（`cdn-dist/`）统一采用 **PNG（保留透明通道的去底器物/立绘/Logo）+ JPG（满幅名画/场景背景/启动图）**，严格做到 0 个 `.webp` 文件。
+- **打包脚本**（`npm run build:wechat` → `tools/wechat/build-wx-release.mjs`）：
   1. 编译 `miniprogram/lib/core-bundle.js`；
-  2. 为小程序主包轻量化压缩前 20 关（`<=640px` WebP）及 4 套意外背景/角色立绘，并校验 `miniprogram/` 总字节数严格 `< 2.00 MB`；
-  3. 生成 6 个版本化分包（`pack-001-020`、`pack-021-100`、`pack-101-200`、`pack-201-300`、`pack-301-400`、`pack-401-500`）及根索引 `catalog.index.json`，同步输出至 `cdn-dist/`（供上传 COS/OSS/R2）和 `public/cdn/`（供 Web H5 同步体验）。
-- 本地模拟 CDN：`tools/wechat/cdn-dev-server.mjs`（`npm run cdn:serve`），支持 CORS 与 `CDN_DELAY_MS` 限速模拟。
-
-### 9.2 动态关卡版本格式（Schema v1）
-CDN 根目录提供 `catalog.index.json`：
-```json
-{
-  "schemaVersion": 1,
-  "catalogVersion": "1.1.0",
-  "minClientVersion": "1.0.0",
-  "cdnBaseUrl": "https://cdn.example.com/splinters",
-  "bundledCount": 20,
-  "totalLevels": 500,
-  "packs": [
-    {
-      "packId": "pack-001-020",
-      "version": "1.0.0",
-      "range": [1, 20],
-      "levelCount": 20,
-      "bundled": true,
-      "sha256": "...",
-      "sizeBytes": 27848,
-      "url": "packs/pack-001-020.v1.0.0.json"
-    }
-  ],
-  "deltas": [
-    {
-      "fromVersion": "1.0.0",
-      "toVersion": "1.1.0",
-      "addedPackIds": ["pack-021-100", "pack-101-200", "pack-201-300", "pack-301-400", "pack-401-500"],
-      "updatedPackIds": [],
-      "removedPackIds": [],
-      "removedLevelIds": []
-    }
-  ]
-}
-```
-- **增量同步算法** (`src/core/catalog/versionedCatalog.ts`)：
-  - `computeIncrementalSyncPlan(localState, remoteIndex)` 对比每个分包的 `(version, sha256, levelCount)`，仅筛选新增或变更分包，一致分包 0 字节跳过。
-  - `applyIncrementalPacks(...)` 合并最新分包并比对每关 `assetVersion`，返回 `invalidatedLevelIds` 供客户端精准删除旧版图片缓存（小程序端清理 `wx.env.USER_DATA_PATH/splinters_cache/`，Web 端撤销对应 Blob URL 缓存）。
-- **关卡资源实时进度加载**：
-  - 微信小程序端（`miniprogram/utils/catalogManager.js`）：未缓存 CDN 关卡调用 `wx.downloadFile` 并绑定 `onProgressUpdate` 实时回调百分比与传输 KB 数，完成后 `fs.saveFileSync` 持久化落盘。
-  - Web H5 端（`src/core/catalog/webCatalogClient.ts`）：使用 `fetch` + `ReadableStream` 按字节统计 `received / content-length` 实时驱动关卡加载进度条，并缓存至内存 Blob URL 表。
-
-
----
-
-## 8. 微信小程序双端同源架构与动态版本增量协议（v1.2 新增）
-
-### 8.1 同源核心算法打包 (`src/core/wxEntry.ts` → `miniprogram/lib/core-bundle.js`)
-- 使用 `esbuild` 将 `src/core/wxEntry.ts` 编译为单文件 CommonJS 模块 `miniprogram/lib/core-bundle.js`，直接向微信小程序暴露与 Web H5 100% 一致的几何碎裂（`generateVoronoiShatter`）、刚体复合与吸附（`CompositeManager`）、均匀打乱平铺（`createScatterVelocities` / `stepScatterPhysics`）、重整桌面（`computeTidyLayoutPlan`）、提示与冷却（`HintAssistant` / `CooldownTracker`）、评星（`calculateStarRating`）及增量同步算法（`computeIncrementalSyncPlan` / `applyIncrementalPacks`）。
-
-### 8.2 动态版本增量同步格式 (`src/core/catalog/versionedCatalog.ts`)
-```json
-{
-  "schemaVersion": 1,
-  "catalogVersion": "1.1.0",
-  "minClientVersion": "1.0.0",
-  "cdnBaseUrl": "https://cdn.example.com/splinters",
-  "bundledCount": 20,
-  "totalLevels": 500,
-  "packs": [
-    {
-      "packId": "pack-001-020",
-      "version": "1.0.0",
-      "range": [1, 20],
-      "levelCount": 20,
-      "bundled": true,
-      "sha256": "52368dec9589bb49",
-      "sizeBytes": 27894,
-      "url": "packs/pack-001-020.v1.0.0.json"
-    }
-  ],
-  "deltas": [
-    {
-      "fromVersion": "1.0.0",
-      "toVersion": "1.1.0",
-      "addedPackIds": ["pack-021-100", "pack-101-200", "pack-201-300", "pack-301-400", "pack-401-500"],
-      "updatedPackIds": [],
-      "removedPackIds": [],
-      "removedLevelIds": []
-    }
-  ]
-}
-```
-- **增量 Diff 规则**：`computeIncrementalSyncPlan(localState, remoteIndex)` 对比每个分包的 `version`、`sha256`、`levelCount`，一致则 0 字节跳过；仅拉取新增或变更分包，并结合 `deltas[].removedLevelIds` 与单关 `assetVersion` 变更自动返回 `invalidatedLevelIds` 触发精准清缓存。
-
-### 8.3 小程序构建与本地 CDN 模拟工具
-- `npm run build:wechat`（`tools/wechat/build-wx-release.mjs`）：
-  1. 编译 `miniprogram/lib/core-bundle.js`；
-  2. 压缩前 20 关 WebP（`<=640px`）与 4 套意外背景/立绘至 `miniprogram/assets/`，自动审计 `miniprogram/` 总体积严格 `< 2.00 MB`；
-  3. 输出全量 `cdn-dist/`（`catalog.index.json` + 6 个版本分包 + 500 关高清 WebP，已加入 `.gitignore`）并同步元数据分包至 `public/cdn/` 供 Web H5 端开箱体验增量同步。
-- `npm run cdn:serve`（`tools/wechat/cdn-dev-server.mjs`）：启动本地带 CORS 与可选限速延迟（`CDN_DELAY_MS`）的模拟 CDN 服务器（默认 `http://127.0.0.1:4180`），方便在微信开发者工具中直接验证增量同步与加载进度条。
+  2. 压制前 20 关离线 PNG/JPG、4 套意外背景/角色立绘与启动底图/Logo 至 `miniprogram/assets/`，自动审计 `miniprogram/` 总体积严格 `< 2.00 MB`（实测约 `1.44 MB`）；
+  3. 输出全量 `cdn-dist/`（已加入 `.gitignore`）：
+     - `catalog.index.json`（Schema v1 索引，含 `catalogZip` 全量清单包元数据与 `packs[]` 列表）；
+     - `packs/catalog-all.v1.1.0.zip`（含全部 500 关元数据的单包清单）；
+     - 24 个 20 关紧凑 ZIP 分包 `bundles/pack-021-040.v1.1.0.zip` … `pack-481-500.v1.1.0.zip`（每包约 1.8~2.8 MB，内含本段 20 关的 `levels.json`、`main` 与 `thumb` PNG/JPG 图片）及对应的 JSON 索引与单图文件。
+- **严格隔离的双缓存模式**（默认 `zip`）：
+  - **ZIP 模式（默认）**：启动页与手动“检查并同步更新”仅走 `catalog.index.json` → `catalog-all.zip` + 缺失/过期分包 `bundles/pack-xxx.zip` 增量全量抓取并原地解压至 `wx.env.USER_DATA_PATH/splinters_cache/`，绝不退回单图请求；
+  - **索引-单文件模式**：仅拉取变更的 `packs/*.json` 清单，按需进入关卡时再下载单图（带 `onProgressUpdate` / `ReadableStream` 实时字节进度条）。
+- **Android 兼容 Canvas 2D 图片加载（`miniprogram/pages/play/play.js`）**：对包内相对路径与缓存路径提供三层兜底（`USER_DATA_PATH` 镜像落盘 → `wx.getImageInfo` 规范化路径 → Base64 Data URI）。
+- **本地模拟 CDN**：`npm run cdn:serve`（`tools/wechat/cdn-dev-server.mjs`）提供带 CORS 与可选限速延迟（`CDN_DELAY_MS`）的本地静态服（默认 `http://127.0.0.1:4180`），便于在微信开发者工具与 Web H5 直接验证增量同步与解压落盘。

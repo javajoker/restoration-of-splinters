@@ -91,6 +91,19 @@ describe('M4: Star Rating, Cooldowns, Tidy Layout, Hint & Progress Restore', () 
     const plans = computeTidyLayoutPlan(manager, safeBounds, 0.4);
     expect(plans.length).toBeGreaterThanOrEqual(1);
     expect(plans.some((p) => p.groupId === other.groupId)).toBe(true);
+
+    // 执行重整后，所有碎片均匀分布于整个案台（含中央区域）且彼此不再互相压叠（遮挡率降为 0）
+    for (const p of plans) {
+      manager.setGroupTransform(p.groupId, p.toTx, p.toTy);
+    }
+    const occAfter = estimateOcclusionRatio(manager, other, manager.getAllGroups());
+    expect(occAfter).toBe(0);
+    for (const g of manager.getAllGroups()) {
+      expect(g.worldAABB.minX).toBeGreaterThanOrEqual(safeBounds.minX - 1);
+      expect(g.worldAABB.maxX).toBeLessThanOrEqual(safeBounds.maxX + 1);
+      expect(g.worldAABB.minY).toBeGreaterThanOrEqual(safeBounds.minY - 1);
+      expect(g.worldAABB.maxY).toBeLessThanOrEqual(safeBounds.maxY + 1);
+    }
   });
 
   it('triggers HintAssistant, brings adjacent pair to front, and expires after 3s', () => {

@@ -204,13 +204,22 @@ describe('M1: Platform Adapter & IndexedDB Storage', () => {
     });
     expect(pickedNone).toBeNull();
 
-    // 关闭随机开关时按序号顺序推进
-    const pickedSeq = pickNextLevel({
+    // 关闭随机开关时按关号顺序跳过已通关关卡，取下一个未通关关卡（m-2 已通则跳至 m-3）
+    const pickedSeqSkip = pickNextLevel({
       allLevels: levels,
       currentId: 'm-1',
       clearedIds: new Set(['m-1', 'm-2']),
       randomNextLevel: false,
     });
-    expect(pickedSeq?.id).toBe('m-2');
+    expect(pickedSeqSkip?.id).toBe('m-3');
+
+    // 顺序模式下若当前关之后均已通关，则自动回绕取最靠前的未通关关卡（不重复已完成关卡）
+    const pickedSeqWrap = pickNextLevel({
+      allLevels: levels,
+      currentId: 'm-4',
+      clearedIds: new Set(['m-1', 'm-3', 'm-4']),
+      randomNextLevel: false,
+    });
+    expect(pickedSeqWrap?.id).toBe('m-2');
   });
 });

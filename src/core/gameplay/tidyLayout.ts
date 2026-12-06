@@ -15,7 +15,7 @@ export interface TidyMovePlan {
 }
 
 /**
- * 估算非最大复合组被更高 zIndex 碎片遮挡的比例（网格采样法，高效稳定）
+ * 估算某个复合组被更高 zIndex 碎片遮挡的比例（网格采样法，高效稳定）
  */
 export function estimateOcclusionRatio(
   manager: CompositeManager,
@@ -33,12 +33,10 @@ export function estimateOcclusionRatio(
   );
   if (higherGroups.length === 0) return 0;
 
-  // 在 target 碎片内采样约 16~24 个内部测试点
   const samplePoints: Vec2[] = [];
   for (const fid of target.fragmentIds) {
     const frag = manager.fragmentsById.get(fid);
     if (!frag) continue;
-    // 质心 + 向每个顶点插值 0.55 的内部点
     samplePoints.push(transformPoint(frag.centroid, target.tx, target.ty, target.rotationRad));
     const stride = Math.max(1, Math.floor(frag.polygon.length / 5));
     for (let i = 0; i < frag.polygon.length; i += stride) {
@@ -83,123 +81,197 @@ export function estimateOcclusionRatio(
   return occluded / samplePoints.length;
 }
 
+interface PackBox {
+  group: CompositeGroup;
+  w: number;
+  h: number;
+  boxCx: number;
+  boxCy: number;
+  targetCx: number;
+  targetCy: number;
+}
+
+interface ShelfRow {
+  items: PackBox[];
+  widthSum: number;
+  maxH: number;
+}
+
+function packIntoShelves(items: readonly PackBox[], availW: number, gap: number): ShelfRow[] {
+  const rows: ShelfRow[] = [];
+  let cur: ShelfRow | null = null;
+
+  for (const item of items) {
+    const needed = cur ? cur.widthSum + gap + item.w : item.w;
+    if (!cur || (cur.items.length > 0 && needed > availW)) {
+      cur = { items: [item], widthSum: item.w, maxH: item.h };
+      rows.push(cur);
+    } else {
+      cur.items.push(item);
+      cur.widthSum += gap + item.w;
+      if (item.h > cur.maxH) cur.maxH = item.h;
+    }
+  }
+  return rows;
+}
+
 /**
- * 【重整桌面】规划被压底层（遮挡率 >= 40%）的孤立/小碎片平滑散排至四周可视空白区域
+ * 【重整桌面】全域防压叠均铺算法：
+ * 充分利用整个安全案台（含中央区域），通过「自适应多行货架装箱 + 成对包围盒排斥松弛」
+ * 尽可能让每一块碎片/复合体彼此完全分离、互不压叠，并确保所有碎片完整落于安全边界内。
  */
 export function computeTidyLayoutPlan(
   manager: CompositeManager,
   safeBounds: SafeBounds,
-  occlusionThreshold = 0.4
+  _occlusionThreshold = 0.4
 ): TidyMovePlan[] {
   const all = manager.getAllGroups();
   if (all.length <= 1) return [];
 
-  // 找出碎片数最多的主复合体，保持主拼图区稳定不被打乱
-  let mainGroup = all[0];
-  for (const g of all) {
-    if (
-      g.fragmentIds.size > mainGroup.fragmentIds.size ||
-      (g.fragmentIds.size === mainGroup.fragmentIds.size && g.zIndex > mainGroup.zIndex)
-    ) {
-      mainGroup = g;
+  const availW = Math.max(80, safeBounds.maxX - safeBounds.minX);
+  const availH = Math.max(80, safeBounds.maxY - safeBounds.minY);
+
+  const boxes: PackBox[] = all.map((g) => {
+    const rawW = Math.max(12, g.worldAABB.maxX - g.worldAABB.minX);
+    const rawH = Math.max(12, g.worldAABB.maxY - g.worldAABB.minY);
+    const boxCx = (g.worldAABB.minX + g.worldAABB.maxX) * 0.5;
+    const boxCy = (g.worldAABB.minY + g.worldAABB.maxY) * 0.5;
+    return {
+      group: g,
+      w: Math.min(rawW, availW),
+      h: Math.min(rawH, availH),
+      boxCx,
+      boxCy,
+      targetCx: boxCx,
+      targetCy: boxCy,
+    };
+  });
+
+  // 按高度降序（再按面积降序）排布，优先为大块已拼复合体分配整洁行槽，最大化全域空间利用率
+  boxes.sort((a, b) => b.h - a.h || b.w * b.h - a.w * a.h || a.group.groupId - b.group.groupId);
+
+  // 1. 自适应挑选最大无重叠间距（优先宽松舒展，高密场景平滑收紧）
+  const gapCandidates = [14, 10, 7, 4, 2, 0];
+  let bestRows: ShelfRow[] = packIntoShelves(boxes, availW, 0);
+  let chosenGap = 0;
+
+  for (const gap of gapCandidates) {
+    const rows = packIntoShelves(boxes, availW, gap);
+    const totalH =
+      rows.reduce((sum, r) => sum + r.maxH, 0) + Math.max(0, rows.length - 1) * gap;
+    bestRows = rows;
+    chosenGap = gap;
+    if (totalH <= availH) {
+      break;
     }
   }
 
-  const candidates = all.filter((g) => g.groupId !== mainGroup.groupId);
-  let toMove = candidates.filter(
-    (g) => estimateOcclusionRatio(manager, g, all) >= occlusionThreshold
-  );
+  // 2. 将所有行均匀铺满整个安全案台（横向 space-evenly，纵向充分利用中央与上下空间）
+  const rowCount = bestRows.length;
+  const rawTotalH =
+    bestRows.reduce((sum, r) => sum + r.maxH, 0) + Math.max(0, rowCount - 1) * chosenGap;
 
-  // 若无显著遮挡碎片，则对所有未合并的单块孤立碎片执行边缘规整（提升实用性）
-  if (toMove.length === 0) {
-    toMove = candidates.filter((g) => g.fragmentIds.size === 1);
-  }
-  if (toMove.length === 0) {
-    toMove = candidates.slice(0, Math.min(4, candidates.length));
-  }
+  if (rawTotalH <= availH) {
+    // 空间充足：零重叠均布全桌面
+    const extraY = availH - rawTotalH;
+    const vStep = extraY / (rowCount + 1);
+    let cursorY = safeBounds.minY + vStep;
 
-  // 在安全区四周边缘生成均匀泊位候选点（左右两侧优先，其次上下两缘）
-  const padX = Math.min(46, (safeBounds.maxX - safeBounds.minX) * 0.14);
-  const padY = Math.min(46, (safeBounds.maxY - safeBounds.minY) * 0.12);
-  const leftX = safeBounds.minX + padX * 0.45;
-  const rightX = safeBounds.maxX - padX * 0.45;
-  const topY = safeBounds.minY + padY * 0.45;
-  const bottomY = safeBounds.maxY - padY * 0.45;
+    for (const row of bestRows) {
+      const rowCy = cursorY + row.maxH * 0.5;
+      const itemsW = row.items.reduce((s, it) => s + it.w, 0);
+      const extraX = Math.max(0, availW - itemsW);
+      const hStep = extraX / (row.items.length + 1);
+      let cursorX = safeBounds.minX + hStep;
 
-  const slots: Vec2[] = [];
-  const sideRows = Math.max(4, Math.ceil(toMove.length / 2) + 1);
-  for (let i = 0; i < sideRows; i++) {
-    const t = sideRows === 1 ? 0.5 : i / (sideRows - 1);
-    const y = topY + (bottomY - topY) * t;
-    slots.push([leftX, y]);
-    slots.push([rightX, y]);
-  }
-  const topCols = 4;
-  for (let i = 1; i < topCols; i++) {
-    const x = leftX + ((rightX - leftX) * i) / topCols;
-    slots.push([x, topY]);
-    slots.push([x, bottomY]);
-  }
+      for (const item of row.items) {
+        item.targetCx = cursorX + item.w * 0.5;
+        item.targetCy = rowCy;
+        cursorX += item.w + hStep;
+      }
+      cursorY += row.maxH + chosenGap + vStep;
+    }
+  } else {
+    // 极高密度满载场景（如 60 块大碎片）：按比例压缩行距后做迭代排斥松弛，将重叠降至物理极限最小
+    const firstHalfH = bestRows[0].maxH * 0.5;
+    const lastHalfH = bestRows[rowCount - 1].maxH * 0.5;
+    const minRowY = safeBounds.minY + firstHalfH;
+    const maxRowY = Math.max(minRowY, safeBounds.maxY - lastHalfH);
 
-  // 过滤掉与主复合体包围盒重叠过深的泊位
-  const mainBox = mainGroup.worldAABB;
-  const filteredSlots = slots.filter(
-    ([sx, sy]) =>
-      sx < mainBox.minX - 10 ||
-      sx > mainBox.maxX + 10 ||
-      sy < mainBox.minY - 10 ||
-      sy > mainBox.maxY + 10
-  );
-  const usableSlots = filteredSlots.length >= toMove.length ? filteredSlots : slots;
+    for (let rIdx = 0; rIdx < rowCount; rIdx++) {
+      const row = bestRows[rIdx];
+      const t = rowCount === 1 ? 0.5 : rIdx / (rowCount - 1);
+      const rowCy = minRowY + (maxRowY - minRowY) * t;
+      const itemsW = row.items.reduce((s, it) => s + it.w, 0);
+      const extraX = Math.max(0, availW - itemsW);
+      const hStep = extraX / (row.items.length + 1);
+      let cursorX = safeBounds.minX + hStep;
 
-  const usedSlotIdx = new Set<number>();
-  const plans: TidyMovePlan[] = [];
-
-  for (const group of toMove) {
-    const curC = manager.getGroupWorldCentroid(group.groupId);
-    let bestIdx = -1;
-    let bestDist = Infinity;
-
-    for (let i = 0; i < usableSlots.length; i++) {
-      if (usedSlotIdx.has(i)) continue;
-      const d = Math.hypot(usableSlots[i][0] - curC[0], usableSlots[i][1] - curC[1]);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
+      for (const item of row.items) {
+        item.targetCx = cursorX + item.w * 0.5;
+        item.targetCy = rowCy;
+        cursorX += item.w + hStep;
       }
     }
 
-    if (bestIdx === -1) {
-      bestIdx = plans.length % usableSlots.length;
-    } else {
-      usedSlotIdx.add(bestIdx);
+    // 24 轮成对 AABB 最小穿透轴排斥松弛 + 安全区约束
+    const pad = 2;
+    for (let iter = 0; iter < 24; iter++) {
+      let moved = false;
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i];
+          const b = boxes[j];
+          const dx = b.targetCx - a.targetCx;
+          const dy = b.targetCy - a.targetCy;
+          const overlapX = (a.w + b.w) * 0.5 + pad - Math.abs(dx);
+          const overlapY = (a.h + b.h) * 0.5 + pad - Math.abs(dy);
+          if (overlapX > 0.5 && overlapY > 0.5) {
+            moved = true;
+            if (overlapX < overlapY) {
+              const dir = dx === 0 ? (i % 2 === 0 ? 1 : -1) : Math.sign(dx);
+              const shift = overlapX * 0.52;
+              a.targetCx -= dir * shift;
+              b.targetCx += dir * shift;
+            } else {
+              const dir = dy === 0 ? (j % 2 === 0 ? 1 : -1) : Math.sign(dy);
+              const shift = overlapY * 0.52;
+              a.targetCy -= dir * shift;
+              b.targetCy += dir * shift;
+            }
+          }
+        }
+      }
+      for (const item of boxes) {
+        const minCx = safeBounds.minX + item.w * 0.5;
+        const maxCx = Math.max(minCx, safeBounds.maxX - item.w * 0.5);
+        const minCy = safeBounds.minY + item.h * 0.5;
+        const maxCy = Math.max(minCy, safeBounds.maxY - item.h * 0.5);
+        item.targetCx = Math.max(minCx, Math.min(maxCx, item.targetCx));
+        item.targetCy = Math.max(minCy, Math.min(maxCy, item.targetCy));
+      }
+      if (!moved) break;
     }
+  }
 
-    const [targetCx, targetCy] = usableSlots[bestIdx];
-    const halfW = Math.min(
-      (safeBounds.maxX - safeBounds.minX) * 0.38,
-      (group.worldAABB.maxX - group.worldAABB.minX) * 0.5
-    );
-    const halfH = Math.min(
-      (safeBounds.maxY - safeBounds.minY) * 0.38,
-      (group.worldAABB.maxY - group.worldAABB.minY) * 0.5
-    );
-    const minCx = Math.max(safeBounds.minX, safeBounds.minX - 10 + halfW);
-    const maxCx = Math.min(safeBounds.maxX, safeBounds.maxX + 10 - halfW);
-    const minCy = Math.max(safeBounds.minY, safeBounds.minY - 10 + halfH);
-    const maxCy = Math.min(safeBounds.maxY, safeBounds.maxY + 10 - halfH);
-
-    const clampedCx = Math.max(minCx, Math.min(maxCx, targetCx));
-    const clampedCy = Math.max(minCy, Math.min(maxCy, targetCy));
-    const dx = clampedCx - curC[0];
-    const dy = clampedCy - curC[1];
+  // 3. 最终安全边界夹紧并生成平滑位移方案
+  const plans: TidyMovePlan[] = [];
+  for (const item of boxes) {
+    const minCx = safeBounds.minX + item.w * 0.5;
+    const maxCx = Math.max(minCx, safeBounds.maxX - item.w * 0.5);
+    const minCy = safeBounds.minY + item.h * 0.5;
+    const maxCy = Math.max(minCy, safeBounds.maxY - item.h * 0.5);
+    const finalCx = Math.max(minCx, Math.min(maxCx, item.targetCx));
+    const finalCy = Math.max(minCy, Math.min(maxCy, item.targetCy));
+    const dx = finalCx - item.boxCx;
+    const dy = finalCy - item.boxCy;
 
     plans.push({
-      groupId: group.groupId,
-      fromTx: group.tx,
-      fromTy: group.ty,
-      toTx: group.tx + dx,
-      toTy: group.ty + dy,
+      groupId: item.group.groupId,
+      fromTx: item.group.tx,
+      fromTy: item.group.ty,
+      toTx: item.group.tx + dx,
+      toTy: item.group.ty + dy,
     });
   }
 

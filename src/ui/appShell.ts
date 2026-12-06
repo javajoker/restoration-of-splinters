@@ -857,17 +857,25 @@ export class AppShell {
         <span>耗时 ${timeText}</span>
         <span>交互 ${payload.moveCount} 步</span>
       </div>
-      <div class="completion-actions">
-        <button type="button" class="btn" style="flex:0.8;" data-cs-share>分享</button>
-        <button type="button" class="btn" style="flex:0.8;" data-cs-gallery>珍宝阁</button>
+      <div class="completion-actions-stack">
         ${
           hasNext
-            ? `<button type="button" class="btn btn-gold" style="flex:1.5;" data-cs-next>${nextBtnText}</button>`
-            : '<button type="button" class="btn btn-gold" style="flex:1.5;" data-cs-replay>重新摔碎</button>'
+            ? `<button type="button" class="btn btn-gold" style="width:100%;" data-cs-next>${nextBtnText}</button>`
+            : '<button type="button" class="btn btn-gold" style="width:100%;" data-cs-replay>重新摔碎</button>'
         }
+        <div class="completion-actions">
+          <button type="button" class="btn" style="flex:1;" data-cs-home>返回主页</button>
+          <button type="button" class="btn" style="flex:1;" data-cs-gallery>珍宝阁</button>
+          <button type="button" class="btn" style="flex:1;" data-cs-share>分享长图</button>
+        </div>
       </div>
     `;
 
+    sheet.querySelector('[data-cs-home]')!.addEventListener('click', () => {
+      this.hideCompletionSheet();
+      this.controller?.cleanupCurrentSession();
+      void this.showScreen('home');
+    });
     sheet.querySelector('[data-cs-share]')!.addEventListener('click', () => {
       void this.sharePosterFromCanvas({
         title: payload.level.name,

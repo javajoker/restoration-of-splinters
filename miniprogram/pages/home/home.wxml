@@ -135,7 +135,7 @@
       <view class="setting-row">
         <view>
           <text class="setting-label">下一关随机抽取（默认开启）</text>
-          <text class="setting-desc">开启后在离线索引包的未通关关卡中随机；关闭则按关号顺序</text>
+          <text class="setting-desc">开启后在离线索引包的未通关关卡中随机；关闭则按顺序跳至下一未通关关卡</text>
         </view>
         <switch
           checked="{{config.random_next_level !== false}}"

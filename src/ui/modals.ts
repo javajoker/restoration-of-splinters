@@ -109,7 +109,7 @@ export class SettingsModal {
       <div class="setting-row">
         <div>
           <div>下一关随机抽取（默认开启）</div>
-          <div class="setting-desc">开启后在离线索引包的未通关关卡中随机；关闭则按关号顺序推进</div>
+          <div class="setting-desc">开启后在离线索引包的未通关关卡中随机；关闭则按关号顺序前往下一个未通关关卡</div>
         </div>
         <input type="checkbox" data-bool="random_next_level" ${cfg.random_next_level ? 'checked' : ''} />
       </div>

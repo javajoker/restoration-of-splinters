@@ -1520,3 +1520,15 @@ dialog.app-dialog::backdrop {
   transform: scale(1.08);
   transition: filter 0.25s ease, transform 0.25s ease;
 }
+
+
+.completion-actions-stack {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.completion-actions-stack .completion-actions {
+  margin-top: 0;
+}
