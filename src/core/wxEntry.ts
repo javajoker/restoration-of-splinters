@@ -26,6 +26,11 @@ export {
 } from './catalog/versionedCatalog';
 export { CompositeManager, type CompositeGroup, type MergeResult } from './gameplay/compositeGroup';
 export { CooldownTracker, HintAssistant } from './gameplay/hintSystem';
+export {
+  pickNextLevel,
+  type NextLevelCandidate,
+  type PickNextLevelOptions,
+} from './gameplay/nextLevelPicker';
 export { calculateStarRating } from './gameplay/scoringAndSave';
 export { computeTidyLayoutPlan, estimateOcclusionRatio } from './gameplay/tidyLayout';
 export { rectBoundary, scaleNormalizedContour } from './geometry/contour';

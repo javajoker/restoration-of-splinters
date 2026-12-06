@@ -116,7 +116,7 @@
 
     <view class="complete-actions">
       <button class="btn-ghost act-btn" bindtap="onOpenGallery">入藏珍宝阁</button>
-      <button class="btn-gold act-btn" wx:if="{{hasNextLevel}}" bindtap="onNextLevel">下一件珍藏 →</button>
+      <button class="btn-gold act-btn" wx:if="{{hasNextLevel}}" bindtap="onNextLevel">{{nextLevelLabel}}</button>
       <button class="btn-gold act-btn" wx:else bindtap="onBack">返回馆藏</button>
     </view>
   </view>

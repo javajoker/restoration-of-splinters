@@ -69,10 +69,12 @@ Page({
     starsText: '★★★',
     durationText: '00:00',
     hasNextLevel: false,
+    nextLevelLabel: '下一件珍藏 →',
     canvasStyle: '',
   },
 
   _level: null,
+  _nextLevelTarget: null,
   _config: null,
   _tablePreset: null,
   _canvas: null,
@@ -144,7 +146,6 @@ Page({
     const cacheStatus = catalogManager.getLevelCacheStatus(level);
     const cacheLabel =
       cacheStatus === 'bundled' ? '主包内置' : cacheStatus === 'cached' ? '本地缓存' : 'CDN 增量';
-    const nextIdx = all.findIndex((l) => l.id === level.id) + 1;
     const fragCount = level.fragmentCount || 12;
 
     this.setData({
@@ -158,7 +159,8 @@ Page({
       totalMerges: Math.max(1, fragCount - 1),
       loadSourceTag: cacheStatus,
       loadSourceLabel: cacheLabel,
-      hasNextLevel: nextIdx > 0 && nextIdx < all.length,
+      hasNextLevel: all.length > 1,
+      nextLevelLabel: this._config.random_next_level !== false ? '随机下一关 →' : '下一件珍藏 →',
     });
 
     this.initCanvasAndLoad();
@@ -1000,17 +1002,46 @@ Page({
     const sec = String(durationSec % 60).padStart(2, '0');
     audio.playComplete();
 
+    const nextTarget = this.selectNextLevel();
+    this._nextLevelTarget = nextTarget;
+    const isRandom = storage.loadConfig().random_next_level !== false;
+
     this.setData(
       {
         phase: 'completed',
         mergedCount: this._manager.totalMergesRequired,
         starsText: '★'.repeat(stars) + '☆'.repeat(Math.max(0, 3 - stars)),
         durationText: `${min}:${sec}`,
+        hasNextLevel: !!nextTarget,
+        nextLevelLabel: isRandom ? '随机下一关 →' : '下一件珍藏 →',
       },
       () => {
         setTimeout(() => this.syncCanvasSize(), 60);
       }
     );
+  },
+
+  selectNextLevel() {
+    const all = catalogManager.getAllLevels();
+    const gMap = storage.loadGalleryMap();
+    const clearedIds = new Set(Object.keys(gMap));
+    if (this._level && this._level.id) clearedIds.add(this._level.id);
+
+    const cfg = storage.loadConfig();
+    const candidates = all.map((lvl) => {
+      const status = catalogManager.getLevelCacheStatus(lvl);
+      return {
+        ...lvl,
+        offlineReady: status === 'bundled' || status === 'cached',
+      };
+    });
+
+    return core.pickNextLevel({
+      allLevels: candidates,
+      currentId: this._level ? this._level.id : '',
+      clearedIds,
+      randomNextLevel: cfg.random_next_level !== false,
+    });
   },
 
   autosaveProgress() {
@@ -1100,12 +1131,11 @@ Page({
 
   onNextLevel() {
     audio.playClick();
-    const all = catalogManager.getAllLevels();
-    const idx = all.findIndex((l) => l.id === this._level.id);
-    if (idx >= 0 && idx + 1 < all.length) {
-      const next = all[idx + 1];
+    const next = this._nextLevelTarget || this.selectNextLevel();
+    if (next) {
       wx.redirectTo({ url: `/pages/play/play?id=${encodeURIComponent(next.id)}` });
     } else {
+      wx.showToast({ title: '恭喜！当前全部关卡均已修复完成', icon: 'none' });
       this.onBack();
     }
   },

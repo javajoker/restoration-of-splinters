@@ -108,6 +108,14 @@ export class SettingsModal {
 
       <div class="setting-row">
         <div>
+          <div>下一关随机抽取（默认开启）</div>
+          <div class="setting-desc">开启后在离线索引包的未通关关卡中随机；关闭则按关号顺序推进</div>
+        </div>
+        <input type="checkbox" data-bool="random_next_level" ${cfg.random_next_level ? 'checked' : ''} />
+      </div>
+
+      <div class="setting-row">
+        <div>
           <div>碎片旋转模式（进阶挑战）</div>
           <div class="setting-desc">默认关闭；开启后碎片带 45° 偏角，轻点顺时针旋转</div>
         </div>

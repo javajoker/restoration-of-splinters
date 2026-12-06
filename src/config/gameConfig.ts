@@ -18,6 +18,8 @@ export interface GameConfig {
   sound_enabled: boolean;
   haptic_enabled: boolean;
   quality_mode: QualityMode;
+  /** 下一关随机开关（默认 true：优先在离线索引包中的未通关关卡随机抽取） */
+  random_next_level: boolean;
 }
 
 export const CONFIG_STORAGE_KEY = 'splinters:game_config:v1';
@@ -39,6 +41,7 @@ export const DEFAULT_GAME_CONFIG: Readonly<GameConfig> = Object.freeze({
   sound_enabled: true,
   haptic_enabled: true,
   quality_mode: 'high',
+  random_next_level: true,
 });
 
 export interface NumericRange {
@@ -168,6 +171,10 @@ export function sanitizeGameConfig(partial?: Partial<GameConfig> | null): GameCo
       (VALID_QUALITIES as readonly string[]).includes(input.quality_mode)
         ? (input.quality_mode as QualityMode)
         : DEFAULT_GAME_CONFIG.quality_mode,
+    random_next_level:
+      typeof input.random_next_level === 'boolean'
+        ? input.random_next_level
+        : DEFAULT_GAME_CONFIG.random_next_level,
   };
 }
 

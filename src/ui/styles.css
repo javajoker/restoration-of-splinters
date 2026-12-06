@@ -1512,3 +1512,11 @@ dialog.app-dialog::backdrop {
   object-fit: cover;
   flex-shrink: 0;
 }
+
+
+/* ===== 首页未通关关卡缩略图虚化（通关后呈现高清原貌） ===== */
+.level-thumb-box img.home-thumb-blurred {
+  filter: blur(7px) saturate(0.76) brightness(0.86);
+  transform: scale(1.08);
+  transition: filter 0.25s ease, transform 0.25s ease;
+}

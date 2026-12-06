@@ -7,7 +7,7 @@ import {
   saveGameConfig,
   type GameConfig,
 } from '../config/gameConfig';
-import { getAllLevels, getLevelById, getNextLevel } from '../config/levelRegistry';
+import { getAllLevels, getLevelById } from '../config/levelRegistry';
 import {
   getLevelAssetMeta,
   getWebCatalogInfo,
@@ -20,6 +20,7 @@ import {
   type HudSnapshot,
   type VictoryPayload,
 } from '../core/gameplay/levelController';
+import { pickNextLevel } from '../core/gameplay/nextLevelPicker';
 import { webPlatform } from '../platform/webAdapter';
 import { PixiGameStage } from '../render/pixiStage';
 import {
@@ -171,7 +172,7 @@ export class AppShell {
     this.settlementModal = new SettlementModal({
       onNextLevel: () => {
         if (!this.currentLevel) return;
-        const next = getNextLevel(this.currentLevel.id);
+        const next = this.pickNextLevelTarget(this.currentLevel.id);
         if (next) void this.launchLevel(next, false);
       },
       onOpenGallery: () => {
@@ -791,8 +792,33 @@ export class AppShell {
     }
 
     await this.refreshDataAndViews();
-    const hasNext = payload.level.category !== 'ugc' && Boolean(getNextLevel(payload.level.id));
-    this.showCompletionSheet(payload, hasNext);
+    const nextCandidate =
+      payload.level.category !== 'ugc' ? this.pickNextLevelTarget(payload.level.id) : null;
+    this.showCompletionSheet(payload, nextCandidate);
+  }
+
+  private pickNextLevelTarget(currentId: string): LevelDefinition | null {
+    const all = getAllLevels();
+    const clearedIds = new Set(this.galleryItems.map((g) => g.levelId));
+    clearedIds.add(currentId);
+    const candidates = all.map((lvl) => {
+      const meta = getLevelAssetMeta(
+        lvl.id,
+        lvl.order,
+        lvl.source.type === 'image' ? lvl.source.imageUrl : undefined
+      );
+      return {
+        ...lvl,
+        offlineReady: meta.bundled || meta.cached,
+      };
+    });
+    const picked = pickNextLevel({
+      allLevels: candidates,
+      currentId,
+      clearedIds,
+      randomNextLevel: this.userConfig.random_next_level,
+    });
+    return picked ? (getLevelById(picked.id) ?? null) : null;
   }
 
   private hideCompletionSheet(): void {
@@ -803,7 +829,8 @@ export class AppShell {
     }
   }
 
-  private showCompletionSheet(payload: VictoryPayload, hasNext: boolean): void {
+  private showCompletionSheet(payload: VictoryPayload, nextLevel: LevelDefinition | null): void {
+    const hasNext = Boolean(nextLevel);
     const sheet = this.playScreen.querySelector<HTMLElement>('[data-completion-sheet]');
     if (!sheet) {
       this.settlementModal.open(payload, hasNext);
@@ -815,6 +842,7 @@ export class AppShell {
     const rem = s % 60;
     const timeText = m > 0 ? `${m}分${String(rem).padStart(2, '0')}秒` : `${rem}秒`;
     const starsStr = '★'.repeat(payload.stars) + '☆'.repeat(3 - payload.stars);
+    const nextBtnText = this.userConfig.random_next_level ? '随机下一关 →' : '下一关 →';
 
     sheet.innerHTML = `
       <div class="completion-header">
@@ -834,7 +862,7 @@ export class AppShell {
         <button type="button" class="btn" style="flex:0.8;" data-cs-gallery>珍宝阁</button>
         ${
           hasNext
-            ? '<button type="button" class="btn btn-gold" style="flex:1.5;" data-cs-next>下一关 →</button>'
+            ? `<button type="button" class="btn btn-gold" style="flex:1.5;" data-cs-next>${nextBtnText}</button>`
             : '<button type="button" class="btn btn-gold" style="flex:1.5;" data-cs-replay>重新摔碎</button>'
         }
       </div>
@@ -861,8 +889,8 @@ export class AppShell {
       void this.showScreen('gallery', isUgc ? 'ugc' : 'all');
     });
     sheet.querySelector('[data-cs-next]')?.addEventListener('click', () => {
-      const next = getNextLevel(payload.level.id);
-      if (next) void this.launchLevel(next, false);
+      const target = nextLevel ?? this.pickNextLevelTarget(payload.level.id);
+      if (target) void this.launchLevel(target, false);
     });
     sheet.querySelector('[data-cs-replay]')?.addEventListener('click', () => {
       void this.launchLevel(payload.level, true);
@@ -1065,7 +1093,7 @@ export class AppShell {
       card.className = `level-card${rec ? ' cleared' : ''}`;
       card.innerHTML = `
         <div class="level-thumb-box">
-          <img src="${thumbUrl}" alt="${level.name}" loading="lazy" decoding="async" />
+          <img src="${thumbUrl}" alt="${level.name}" loading="lazy" decoding="async" class="${rec ? '' : 'home-thumb-blurred'}" />
           <span class="level-badge">No.${String(level.order).padStart(3, '0')} · ${level.fragmentCount}片</span>
           <span class="level-source-pill ${sourceCls}">${sourceText}</span>
           ${rec ? '<span class="cleared-ribbon">✓ 已修复</span><span class="seal-cleared">缮</span>' : ''}

@@ -249,11 +249,17 @@
 .thumb-img {
   width: 86%;
   height: 86%;
+  transition: filter 0.24s ease, transform 0.24s ease;
 }
 
 .thumb-img.cover {
   width: 100%;
   height: 100%;
+}
+
+.thumb-img.thumb-blurred {
+  filter: blur(14rpx) saturate(0.76) brightness(0.88);
+  transform: scale(1.08);
 }
 
 .order-tag {

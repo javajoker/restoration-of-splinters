@@ -71,7 +71,7 @@
         <view class="thumb-wrap {{item.displayThumb ? '' : 'zip-placeholder-wrap'}}">
           <image
             wx:if="{{item.displayThumb}}"
-            class="thumb-img {{item.kind === 'painting' ? 'cover' : 'contain'}}"
+            class="thumb-img {{item.kind === 'painting' ? 'cover' : 'contain'}} {{item.cleared ? '' : 'thumb-blurred'}}"
             src="{{item.displayThumb}}"
             mode="{{item.kind === 'painting' ? 'aspectFill' : 'aspectFit'}}"
             lazy-load="true"
@@ -130,6 +130,18 @@
             {{item.name}}
           </view>
         </view>
+      </view>
+
+      <view class="setting-row">
+        <view>
+          <text class="setting-label">下一关随机抽取（默认开启）</text>
+          <text class="setting-desc">开启后在离线索引包的未通关关卡中随机；关闭则按关号顺序</text>
+        </view>
+        <switch
+          checked="{{config.random_next_level !== false}}"
+          color="#d4af37"
+          bindchange="onToggleRandomNext"
+        />
       </view>
 
       <view class="setting-row">

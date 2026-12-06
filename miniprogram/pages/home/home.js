@@ -249,6 +249,11 @@ Page({
     this.setData({ config: next });
   },
 
+  onToggleRandomNext(e) {
+    const next = storage.saveConfig({ random_next_level: !!e.detail.value });
+    this.setData({ config: next });
+  },
+
   onAdjustHintCd(e) {
     const delta = Number(e.currentTarget.dataset.delta || 0);
     const cur = this.data.config.hint_cooldown_seconds || 30;

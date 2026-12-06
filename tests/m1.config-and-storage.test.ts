@@ -8,6 +8,7 @@ import {
   saveGameConfig,
 } from '../src/config/gameConfig';
 import { getTablePreset, TABLE_PRESET_LIST } from '../src/config/tables';
+import { pickNextLevel } from '../src/core/gameplay/nextLevelPicker';
 import { WebPlatformAdapter } from '../src/platform/webAdapter';
 import { SplintersStorage } from '../src/storage/db';
 
@@ -161,5 +162,55 @@ describe('M1: Platform Adapter & IndexedDB Storage', () => {
     await db.deleteUgcWork('ugc-1');
     expect(await db.getUgcWork('ugc-1')).toBeUndefined();
     await db.close();
+  });
+
+  it('defaults random_next_level to true and picks random uncleared offline levels (or sequential when disabled)', () => {
+    expect(DEFAULT_GAME_CONFIG.random_next_level).toBe(true);
+    expect(sanitizeGameConfig({ random_next_level: false }).random_next_level).toBe(false);
+
+    const levels = [
+      { id: 'm-1', order: 1, offlineReady: true },
+      { id: 'm-2', order: 2, offlineReady: true },
+      { id: 'm-3', order: 3, offlineReady: true },
+      { id: 'm-4', order: 4, offlineReady: false },
+    ];
+
+    // 随机模式：排除当前关与已通关关，且优先在离线索引包（offlineReady: true）中随机抽取
+    const picked1 = pickNextLevel({
+      allLevels: levels,
+      currentId: 'm-1',
+      clearedIds: new Set(['m-1', 'm-2']),
+      randomNextLevel: true,
+      rng: () => 0.4,
+    });
+    expect(picked1?.id).toBe('m-3');
+
+    // 当离线未通关池全部清空时，优雅回退至其余未通关关卡
+    const pickedFallback = pickNextLevel({
+      allLevels: levels,
+      currentId: 'm-3',
+      clearedIds: new Set(['m-1', 'm-2', 'm-3']),
+      randomNextLevel: true,
+      rng: () => 0.2,
+    });
+    expect(pickedFallback?.id).toBe('m-4');
+
+    // 全部通关返回 null
+    const pickedNone = pickNextLevel({
+      allLevels: levels,
+      currentId: 'm-4',
+      clearedIds: new Set(['m-1', 'm-2', 'm-3', 'm-4']),
+      randomNextLevel: true,
+    });
+    expect(pickedNone).toBeNull();
+
+    // 关闭随机开关时按序号顺序推进
+    const pickedSeq = pickNextLevel({
+      allLevels: levels,
+      currentId: 'm-1',
+      clearedIds: new Set(['m-1', 'm-2']),
+      randomNextLevel: false,
+    });
+    expect(pickedSeq?.id).toBe('m-2');
   });
 });
