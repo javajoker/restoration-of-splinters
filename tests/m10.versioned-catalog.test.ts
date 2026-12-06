@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { getAllLevels } from '../src/config/levelRegistry';
+import {
+  buildCategoryStats,
+  buildNarrativeTimeline,
+  enrichArtifactForGallery,
+} from '../src/core/catalog/galleryTaxonomy';
 import {
   applyIncrementalPacks,
   compareSemver,
@@ -181,5 +187,36 @@ describe('M10: Dynamic Versioned Catalog & Incremental Sync Protocol', () => {
     expect(applied2.allLevels).toHaveLength(21);
     expect(applied2.invalidatedLevelIds).toContain('museum-021');
     expect(applied2.invalidatedLevelIds).toContain('museum-022');
+  });
+
+  it('organizes all 500 Web levels into 6 chronological vertical epochs x 5 horizontal categories', () => {
+    const allLevels = getAllLevels();
+    expect(allLevels).toHaveLength(500);
+
+    const enriched = allLevels.map((lvl, idx) =>
+      enrichArtifactForGallery({
+        id: lvl.id,
+        order: lvl.order,
+        name: lvl.name,
+        era: lvl.era,
+        category: lvl.category,
+        description: lvl.description,
+        unlocked: idx < 15,
+      })
+    );
+
+    const stats = buildCategoryStats(enriched);
+    expect(stats.find((s) => s.id === 'all')?.totalCount).toBe(500);
+    expect(stats.find((s) => s.id === 'all')?.clearedCount).toBe(15);
+
+    const timeline = buildNarrativeTimeline(enriched, { activeCategory: 'all' });
+    expect(timeline.sections).toHaveLength(6);
+    expect(timeline.sections.reduce((acc, s) => acc + s.totalCount, 0)).toBe(500);
+
+    const oilTimeline = buildNarrativeTimeline(enriched, { activeCategory: 'oil_painting' });
+    expect(oilTimeline.filteredItems).toHaveLength(180);
+    expect(
+      oilTimeline.sections.every((s) => s.lanes.length === 1 && s.lanes[0].categoryId === 'oil_painting')
+    ).toBe(true);
   });
 });

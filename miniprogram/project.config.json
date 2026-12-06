@@ -74,7 +74,7 @@
     "ignoreDevUnusedFiles": false
   },
   "compileType": "miniprogram",
-  "libVersion": "3.4.0",
+  "libVersion": "3.8.12",
   "appid": "touristappid",
   "projectname": "restoration-of-splinters",
   "condition": {},
