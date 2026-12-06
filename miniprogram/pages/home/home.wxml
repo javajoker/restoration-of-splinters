@@ -168,6 +168,38 @@
         </view>
       </view>
 
+      <view class="setting-slider-section">
+        <view class="setting-slider-head">
+          <view class="setting-slider-info">
+            <text class="setting-label">吸附贴合重合阈值</text>
+            <text class="setting-desc">越低越易吸附，越高越严格（默认 0.70 随难度自适应）</text>
+          </view>
+          <view class="stepper">
+            <view class="step-btn" data-delta="-5" bindtap="onAdjustSnapThreshold">-</view>
+            <text class="step-val">{{snapThresholdText}}</text>
+            <view class="step-btn" data-delta="5" bindtap="onAdjustSnapThreshold">+</view>
+          </view>
+        </view>
+        <slider
+          class="snap-slider"
+          min="40"
+          max="90"
+          step="5"
+          value="{{snapThresholdPct}}"
+          activeColor="#d4af37"
+          backgroundColor="rgba(255,255,255,0.14)"
+          block-color="#f0d27a"
+          block-size="20"
+          bindchanging="onSnapThresholdChanging"
+          bindchange="onSnapThresholdChange"
+        />
+        <view class="slider-scale">
+          <text>0.40 宽松</text>
+          <text>0.70 默认</text>
+          <text>0.90 严格</text>
+        </view>
+      </view>
+
       <view class="setting-row">
         <view>
           <text class="setting-label">音效与触觉反馈</text>

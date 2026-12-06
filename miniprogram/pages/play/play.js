@@ -138,7 +138,23 @@ Page({
     }
 
     this._level = level;
-    this._config = core.resolveGameConfig(storage.loadConfig(), level.configOverride);
+    const userCfg = storage.loadConfig();
+    const lvlOverride = level.configOverride || {};
+    this._config = core.resolveGameConfig(lvlOverride, {
+      ...userCfg,
+      halo_expand_range:
+        userCfg.halo_expand_range !== core.DEFAULT_GAME_CONFIG.halo_expand_range
+          ? userCfg.halo_expand_range
+          : lvlOverride.halo_expand_range !== undefined
+          ? lvlOverride.halo_expand_range
+          : userCfg.halo_expand_range,
+      snap_overlap_threshold:
+        userCfg.snap_overlap_threshold !== core.DEFAULT_GAME_CONFIG.snap_overlap_threshold
+          ? userCfg.snap_overlap_threshold
+          : lvlOverride.snap_overlap_threshold !== undefined
+          ? lvlOverride.snap_overlap_threshold
+          : userCfg.snap_overlap_threshold,
+    });
     this._tablePreset = core.getTablePreset(this._config.table_material);
     this._hintAssistant = new core.HintAssistant(this._config.hint_cooldown_seconds);
     this._tidyCdTracker = new core.CooldownTracker(this._config.tidy_cooldown_seconds);

@@ -31,6 +31,8 @@ Page({
     hasMore: false,
     showSettings: false,
     config: {},
+    snapThresholdPct: 70,
+    snapThresholdText: '0.70',
     cdnInput: '',
     tablePresets: core.TABLE_PRESET_LIST,
   },
@@ -55,6 +57,7 @@ Page({
     const meta = catalogManager.getCatalogMeta();
     const cfg = storage.loadConfig();
     const galleryMap = storage.loadGalleryMap();
+    const snapPct = Math.round((cfg.snap_overlap_threshold || 0.7) * 100);
     this.setData({
       catalogVersion: meta.catalogVersion,
       totalLevels: meta.totalLevels,
@@ -63,6 +66,8 @@ Page({
       offlineReadyCount: meta.offlineReadyCount || meta.bundledCount,
       clearedCount: Object.keys(galleryMap).length,
       config: cfg,
+      snapThresholdPct: snapPct,
+      snapThresholdText: (snapPct / 100).toFixed(2),
       cdnInput: cfg.cdn_base_url || '',
     });
     this.applyFilter(false);
@@ -224,9 +229,12 @@ Page({
   openSettings() {
     audio.playClick();
     const cfg = storage.loadConfig();
+    const snapPct = Math.round((cfg.snap_overlap_threshold || 0.7) * 100);
     this.setData({
       showSettings: true,
       config: cfg,
+      snapThresholdPct: snapPct,
+      snapThresholdText: (snapPct / 100).toFixed(2),
       cdnInput: cfg.cdn_base_url || '',
     });
   },
@@ -261,6 +269,36 @@ Page({
       hint_cooldown_seconds: Math.max(5, Math.min(180, cur + delta)),
     });
     this.setData({ config: next });
+  },
+
+  applySnapThresholdPct(rawPct) {
+    const clampedPct = Math.max(40, Math.min(90, Math.round(Number(rawPct) / 5) * 5));
+    const val = Number((clampedPct / 100).toFixed(2));
+    const next = storage.saveConfig({ snap_overlap_threshold: val });
+    const savedPct = Math.round(next.snap_overlap_threshold * 100);
+    this.setData({
+      config: next,
+      snapThresholdPct: savedPct,
+      snapThresholdText: (savedPct / 100).toFixed(2),
+    });
+  },
+
+  onAdjustSnapThreshold(e) {
+    const delta = Number(e.currentTarget.dataset.delta || 0);
+    const curPct = Number.isFinite(this.data.snapThresholdPct) ? this.data.snapThresholdPct : 70;
+    this.applySnapThresholdPct(curPct + delta);
+  },
+
+  onSnapThresholdChanging(e) {
+    const pct = Math.max(40, Math.min(90, Math.round(Number(e.detail.value || 70))));
+    this.setData({
+      snapThresholdPct: pct,
+      snapThresholdText: (pct / 100).toFixed(2),
+    });
+  },
+
+  onSnapThresholdChange(e) {
+    this.applySnapThresholdPct(e.detail.value || 70);
   },
 
   onToggleSound(e) {
